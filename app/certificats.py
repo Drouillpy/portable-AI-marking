@@ -35,6 +35,10 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+# Le Python portable n'ajoute pas le dossier du script aux imports
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from langue import T  # noqa: E402
+
 RACINE = Path(__file__).resolve().parent.parent
 DOSSIER = RACINE / "certificats"
 ACTIF = DOSSIER / "actif"
@@ -90,10 +94,17 @@ def autorites_maison():
         if f.exists():
             try:
                 for c in x509.load_pem_x509_certificates(f.read_bytes()):
-                    res.append((c, "votre autorite" if f.parent == AUTORITE else "autorite importee"))
+                    res.append((c, "maison" if f.parent == AUTORITE else "importee"))
             except ValueError:
                 pass
     return res
+
+
+def libelle_genre(genre):
+    """Libelle d'une origine d'autorite : maison / importee / officielle."""
+    return {"maison": T("votre autorite", "your authority"),
+            "importee": T("autorite importee", "imported authority"),
+            "officielle": T("liste officielle C2PA", "official C2PA list")}.get(genre, genre)
 
 
 def nom_certificat(c):
@@ -108,14 +119,17 @@ def etat():
     info = lire_signature()
     mode = info.get("mode", "test")
     if mode == "test" or not (ACTIF / "cle.pem").exists():
-        texte = "Signataire anonyme : signature valide mais non reconnue (certificat d'essai de c2patool)"
+        texte = T("Signataire anonyme : signature valide mais non reconnue (certificat d'essai de c2patool)",
+                  "Anonymous signer: valid signature but not recognized (c2patool trial certificate)")
         mode = "test"
     elif mode == "maison":
-        texte = f"Autorite maison : {info.get('signataire', '?')} (reconnu par ce kit)"
+        texte = T(f"Autorite maison : {info.get('signataire', '?')} (reconnu par ce kit)",
+                  f"Home authority: {info.get('signataire', '?')} (recognized by this kit)")
     else:
-        texte = f"Certificat charge : {info.get('signataire', '?')} - emis par {info.get('emetteur', '?')}"
+        texte = T(f"Certificat charge : {info.get('signataire', '?')} - emis par {info.get('emetteur', '?')}",
+                  f"Loaded certificate: {info.get('signataire', '?')} - issued by {info.get('emetteur', '?')}")
     if mode != "test" and info.get("expire"):
-        texte += f" - expire le {info['expire']}"
+        texte += T(f" - expire le {info['expire']}", f" - expires {info['expire']}")
     n_off = OFFICIELLE.read_text(encoding="ascii", errors="ignore").count("BEGIN CERTIFICATE") \
         if OFFICIELLE.exists() else 0
     return {"mode": mode, "texte": texte, "autorite": (AUTORITE / "ca.pem").exists(),
@@ -144,16 +158,18 @@ def reconstruire_confiance():
 
 
 def maj_liste():
-    log("Telechargement de la liste de confiance officielle C2PA...")
+    log(T("Telechargement de la liste de confiance officielle C2PA...",
+          "Downloading the official C2PA trust list..."))
     with urllib.request.urlopen(URL_LISTE, timeout=30) as r:
         donnees = r.read().decode("ascii", errors="ignore")
     n = donnees.count("BEGIN CERTIFICATE")
     if n == 0:
-        raise RuntimeError("fichier recu invalide (aucun certificat)")
+        raise RuntimeError(T("fichier recu invalide (aucun certificat)", "invalid file received (no certificate)"))
     CONFIANCE.mkdir(parents=True, exist_ok=True)
     OFFICIELLE.write_text(donnees, encoding="ascii")
     reconstruire_confiance()
-    log(f"Liste officielle a jour : {n} autorites reconnues.")
+    log(T(f"Liste officielle a jour : {n} autorites reconnues.",
+          f"Official list up to date: {n} recognized authorities."))
 
 
 # ---------------------------------------------------------------- creation
@@ -194,7 +210,7 @@ def creer(nom, organisation):
     nom = nom.strip()
     organisation = organisation.strip()
     if not nom:
-        raise RuntimeError("indiquez au moins votre nom")
+        raise RuntimeError(T("indiquez au moins votre nom", "enter at least your name"))
     # c2patool rejette (claimSignature.mismatch) un certificat sans champ
     # Organisation : sans organisation saisie, on y met le nom.
     organisation = organisation or nom
@@ -207,10 +223,11 @@ def creer(nom, organisation):
     if (AUTORITE / "ca.pem").exists() and (AUTORITE / "ca_cle.pem").exists():
         ca = x509.load_pem_x509_certificate((AUTORITE / "ca.pem").read_bytes())
         ca_cle = serialization.load_pem_private_key((AUTORITE / "ca_cle.pem").read_bytes(), None)
-        log(f"Autorite maison existante reutilisee : {nom_certificat(ca)}")
+        log(T(f"Autorite maison existante reutilisee : {nom_certificat(ca)}",
+              f"Existing home authority reused: {nom_certificat(ca)}"))
     else:
         ca_cle = ec.generate_private_key(ec.SECP256R1())
-        ca_nom = _nom(f"Autorite maison - {organisation}", organisation)
+        ca_nom = _nom(T(f"Autorite maison - {organisation}", f"Home authority - {organisation}"), organisation)
         ca = (x509.CertificateBuilder().subject_name(ca_nom).issuer_name(ca_nom)
               .public_key(ca_cle.public_key()).serial_number(x509.random_serial_number())
               .not_valid_before(debut).not_valid_after(maintenant + datetime.timedelta(days=20 * 365))
@@ -220,7 +237,8 @@ def creer(nom, organisation):
               .sign(ca_cle, hashes.SHA256()))
         (AUTORITE / "ca.pem").write_bytes(_pem(ca))
         (AUTORITE / "ca_cle.pem").write_bytes(_cle_pem(ca_cle))
-        log(f"Autorite maison creee : {nom_certificat(ca)} (valable 20 ans)")
+        log(T(f"Autorite maison creee : {nom_certificat(ca)} (valable 20 ans)",
+              f"Home authority created: {nom_certificat(ca)} (valid 20 years)"))
 
     # 2. Certificat de signature delivre par cette autorite
     cle = ec.generate_private_key(ec.SECP256R1())
@@ -235,7 +253,8 @@ def creer(nom, organisation):
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_cle.public_key()), critical=False)
             .sign(ca_cle, hashes.SHA256()))
     installer(cert, [ca], cle, "maison")
-    log(f"Certificat de signature cree : {nom_certificat(cert)} (valable jusqu'au {fin:%d/%m/%Y})")
+    log(T(f"Certificat de signature cree : {nom_certificat(cert)} (valable jusqu'au {fin:%d/%m/%Y})",
+          f"Signing certificate created: {nom_certificat(cert)} (valid until {fin:%d/%m/%Y})"))
 
 
 # ---------------------------------------------------------------- chargement
@@ -261,12 +280,15 @@ def installer(cert, chaine, cle, mode, horodatage=""):
     """Ecrit le certificat actif, verifie qu'il signe vraiment, puis l'active."""
     alg = _alg(cle)
     if alg is None:
-        raise RuntimeError("type de cle non pris en charge (EC P-256/384/521, RSA ou Ed25519 attendu)")
+        raise RuntimeError(T("type de cle non pris en charge (EC P-256/384/521, RSA ou Ed25519 attendu)",
+                             "unsupported key type (EC P-256/384/521, RSA or Ed25519 expected)"))
     maintenant = datetime.datetime.now(datetime.timezone.utc)
     if cert.not_valid_after_utc < maintenant:
-        raise RuntimeError(f"certificat expire le {cert.not_valid_after_utc:%d/%m/%Y}")
+        raise RuntimeError(T(f"certificat expire le {cert.not_valid_after_utc:%d/%m/%Y}",
+                             f"certificate expired on {cert.not_valid_after_utc:%d/%m/%Y}"))
     if not _meme_cle(cert.public_key(), cle.public_key()):
-        raise RuntimeError("la cle privee ne correspond pas au certificat")
+        raise RuntimeError(T("la cle privee ne correspond pas au certificat",
+                             "the private key does not match the certificate"))
 
     reconstruire_confiance()
     with tempfile.TemporaryDirectory() as tmp:
@@ -285,7 +307,7 @@ def installer(cert, chaine, cle, mode, horodatage=""):
         "emetteur": emetteur[0].value if emetteur else cert.issuer.rfc4514_string(),
         "expire": f"{cert.not_valid_after_utc:%d/%m/%Y}", "horodatage": horodatage,
     })
-    log(f"Essai de signature : {resultat}")
+    log(T(f"Essai de signature : {resultat}", f"Test signature: {resultat}"))
 
 
 def essai_signature(chaine, cle, alg, horodatage):
@@ -306,7 +328,8 @@ def essai_signature(chaine, cle, alg, horodatage):
                             "-m", str(tmp / "m.json"), "-o", str(tmp / "signe.png"), "-f"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
-            raise RuntimeError("c2patool refuse ce certificat : " + (r.stderr.strip() or r.stdout.strip())[-300:])
+            raise RuntimeError(T("c2patool refuse ce certificat : ", "c2patool refuses this certificate: ")
+                               + (r.stderr.strip() or r.stdout.strip())[-300:])
         try:
             store = json.loads(r.stdout)
         except ValueError:
@@ -314,13 +337,14 @@ def essai_signature(chaine, cle, alg, horodatage):
     v = store.get("validation_state", "")
     if v == "Invalid":
         codes = [s.get("code", "") for s in store.get("validation_status", [])]
-        msg = "la signature d'essai est invalide : " + ", ".join(codes)
+        msg = T("la signature d'essai est invalide : ", "the test signature is invalid: ") + ", ".join(codes)
         if "claimSignature.mismatch" in codes:
-            msg += (" (c2patool exige un champ Organisation (O) dans le"
-                    " certificat de signature)")
+            msg += T(" (c2patool exige un champ Organisation (O) dans le certificat de signature)",
+                     " (c2patool requires an Organization (O) field in the signing certificate)")
         raise RuntimeError(msg)
-    return {"Trusted": "OK, signataire reconnu",
-            "Valid": "OK, mais signataire NON reconnu (autorite absente de la liste de confiance)"}.get(v, v or "OK")
+    return {"Trusted": T("OK, signataire reconnu", "OK, recognized signer"),
+            "Valid": T("OK, mais signataire NON reconnu (autorite absente de la liste de confiance)",
+                       "OK, but signer NOT recognized (authority missing from the trust list)")}.get(v, v or "OK")
 
 
 def charger(fichier=None, cert_pem=None, cle_pem=None, horodatage=""):
@@ -335,9 +359,11 @@ def charger(fichier=None, cert_pem=None, cle_pem=None, horodatage=""):
         try:
             cle, cert, autres = pkcs12.load_key_and_certificates(donnees, mot_de_passe or None)
         except ValueError:
-            raise RuntimeError("mot de passe incorrect ou fichier .p12/.pfx invalide")
+            raise RuntimeError(T("mot de passe incorrect ou fichier .p12/.pfx invalide",
+                                 "wrong password or invalid .p12/.pfx file"))
         if cle is None or cert is None:
-            raise RuntimeError("le fichier ne contient pas de cle privee et de certificat")
+            raise RuntimeError(T("le fichier ne contient pas de cle privee et de certificat",
+                                 "the file does not contain a private key and a certificate"))
         chaine = list(autres or [])
     else:
         certs = x509.load_pem_x509_certificates(Path(cert_pem).read_bytes())
@@ -345,12 +371,13 @@ def charger(fichier=None, cert_pem=None, cle_pem=None, horodatage=""):
         # le certificat de la cle en premier, puis le reste de la chaine
         cert = next((c for c in certs if _meme_cle(c.public_key(), cle.public_key())), None)
         if cert is None:
-            raise RuntimeError("aucun certificat du fichier ne correspond a la cle privee")
+            raise RuntimeError(T("aucun certificat du fichier ne correspond a la cle privee",
+                                 "no certificate in the file matches the private key"))
         chaine = [c for c in certs if c is not cert]
     # une autorite racine n'a pas a figurer dans la chaine signee
     chaine = [c for c in chaine if c.subject != c.issuer]
     installer(cert, chaine, cle, "charge", horodatage)
-    log(f"Certificat charge : {nom_certificat(cert)}")
+    log(T(f"Certificat charge : {nom_certificat(cert)}", f"Certificate loaded: {nom_certificat(cert)}"))
 
 
 # ---------------------------------------------------------------- partage
@@ -367,23 +394,28 @@ def importer(fichier):
         contraintes = c.extensions.get_extension_for_class(x509.BasicConstraints).value \
             if any(isinstance(e.value, x509.BasicConstraints) for e in c.extensions) else None
         if not (contraintes and contraintes.ca):
-            raise RuntimeError(f"{nom_certificat(c)} n'est pas une autorite (certificat d'autorite attendu)")
+            raise RuntimeError(T(f"{nom_certificat(c)} n'est pas une autorite (certificat d'autorite attendu)",
+                                 f"{nom_certificat(c)} is not an authority (authority certificate expected)"))
         from cryptography.hazmat.primitives import hashes
         empreinte = c.fingerprint(hashes.SHA256()).hex()[:16]
         (IMPORTEES / f"{empreinte}.pem").write_bytes(_pem(c))
-        log(f"Autorite de confiance ajoutee : {nom_certificat(c)}")
+        log(T(f"Autorite de confiance ajoutee : {nom_certificat(c)}", f"Trusted authority added: {nom_certificat(c)}"))
     reconstruire_confiance()
 
 
 def exporter(destination):
     if not (AUTORITE / "ca.pem").exists():
-        raise RuntimeError("aucune autorite maison : creez-la d'abord")
+        raise RuntimeError(T("aucune autorite maison : creez-la d'abord", "no home authority: create it first"))
     shutil.copy2(AUTORITE / "ca.pem", destination)
-    log(f"Autorite exportee (sans cle privee) : {destination}")
+    log(T(f"Autorite exportee (sans cle privee) : {destination}",
+          f"Authority exported (without private key): {destination}"))
 
 
 def lister_autorites():
-    """Une ligne par autorite reconnue : AUT<tab>origine<tab>nom<tab>organisation<tab>pays<tab>fin."""
+    """Une ligne par autorite reconnue : AUT<tab>origine<tab>nom<tab>organisation<tab>pays<tab>fin<tab>expiree.
+
+    origine = maison / importee / officielle ; expiree = 1 ou 0. L'interface traduit.
+    """
     from cryptography import x509
     from cryptography.x509.oid import NameOID
 
@@ -391,9 +423,9 @@ def lister_autorites():
         v = c.subject.get_attributes_for_oid(oid)
         return str(v[0].value) if v else ""
 
-    sources = [(AUTORITE / "ca.pem", "Votre autorite maison")]
-    sources += [(f, "Autorite importee") for f in sorted(IMPORTEES.glob("*.pem"))]
-    sources += [(OFFICIELLE, "Liste officielle C2PA")]
+    sources = [(AUTORITE / "ca.pem", "maison")]
+    sources += [(f, "importee") for f in sorted(IMPORTEES.glob("*.pem"))]
+    sources += [(OFFICIELLE, "officielle")]
     n = 0
     for f, origine in sources:
         if not f.exists():
@@ -407,10 +439,10 @@ def lister_autorites():
             org = champ(c, NameOID.ORGANIZATION_NAME)
             pays = champ(c, NameOID.COUNTRY_NAME)
             fin = c.not_valid_after_utc
-            expire = " (EXPIRE)" if fin < datetime.datetime.now(datetime.timezone.utc) else ""
-            print("\t".join(["AUT", origine, nom, org, pays, f"{fin:%d/%m/%Y}{expire}"]), flush=True)
+            expiree = "1" if fin < datetime.datetime.now(datetime.timezone.utc) else "0"
+            print("\t".join(["AUT", origine, nom, org, pays, f"{fin:%d/%m/%Y}", expiree]), flush=True)
             n += 1
-    log(f"{n} autorites reconnues par ce kit.")
+    log(T(f"{n} autorites reconnues par ce kit.", f"{n} authorities recognized by this kit."))
 
 
 def revenir_test():
@@ -419,7 +451,8 @@ def revenir_test():
     ecrire_signature(info)
     for f in ("chaine.pem", "cle.pem"):
         (ACTIF / f).unlink(missing_ok=True)
-    log("Retour a signataire anonyme (certificat d'essai de c2patool).")
+    log(T("Signature sans votre nom : signataire anonyme (certificat d'essai de c2patool).",
+          "Signing without your name: anonymous signer (c2patool trial certificate)."))
 
 
 # ---------------------------------------------------------------- main
@@ -458,7 +491,7 @@ def main():
             reconstruire_confiance()
     except Exception as e:
         ok = False
-        log(f"[ERREUR] {e}")
+        log(T(f"[ERREUR] {e}", f"[ERROR] {e}"))
     emettre_etat()
     sys.exit(0 if ok else 1)
 

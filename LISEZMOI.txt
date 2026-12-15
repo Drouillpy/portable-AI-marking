@@ -1,6 +1,11 @@
 KIT PORTABLE DE MARQUAGE IA - VERSION 3 (Windows 10 / 11)
 =========================================================
 
+Langue : la fenetre s'ouvre en anglais. Le bouton "Francais" (a droite,
+sous la signature) la passe en francais ; le choix est memorise. En
+francais, les copies marquees s'appellent "nom_marque.ext" ; en anglais,
+"nom_marked.ext". English documentation: README.md
+
 Nouveau dans la v3 : une signature C2PA "reconnue"
 --------------------------------------------------
 Bouton "Gerer la signature..." dans la fenetre :

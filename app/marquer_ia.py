@@ -1,31 +1,32 @@
 """
-marquer_ia.py (kit portable v3) - Verification puis marquage local des contenus IA
+marquer_ia.py (portable kit v3) - Check, then mark AI content locally
+(verification puis marquage local des contenus IA).
 
-v3 : la signature C2PA utilise le certificat choisi dans le kit (test, autorite
-maison ou certificat charge, voir certificats.py) et la verification indique
-si le signataire est reconnu (liste officielle C2PA ou autorite maison).
+Messages are in English or French (see langue.py).
 
-Pour chaque fichier :
-  1. VERIFICATION : recherche des marquages deja presents
-       - filigrane invisible TrustMark (images),
-       - metadonnee IPTC DigitalSourceType (ExifTool),
-       - signature C2PA / Content Credentials (c2patool).
-  2. DECISION :
-       - deja marque (au moins un marquage trouve) : REFUS. Le fichier n'est
-         ni modifie, ni re-marque, ni copie : un marquage existant ne doit
-         jamais etre remplace ou retire ;
-       - aucun marquage : marquage complet sur une copie "_marque".
-  3. VERIFICATION FINALE : la copie marquee est relue et chaque marquage
-     est controle.
+For each file / pour chaque fichier :
+  1. CHECK: look for existing marks
+       - TrustMark invisible watermark (images),
+       - IPTC DigitalSourceType metadata (ExifTool),
+       - C2PA signature / Content Credentials (c2patool).
+  2. DECISION:
+       - already marked (at least one mark found): REFUSED. The file is not
+         modified, re-marked or copied: an existing mark must never be
+         replaced or removed;
+       - no mark: full marking on a copy "_marked" ("_marque" in French).
+  3. FINAL CHECK: the marked copy is read back and each mark is checked.
 
-L'original n'est jamais modifie.
+The original is never modified.
+The C2PA signature uses the certificate chosen in the kit (anonymous, home
+authority or loaded certificate, see certificats.py); the check tells whether
+the signer is recognized (official C2PA list or home authority).
 
 Usage :
-  python marquer_ia.py fichier1.png fichier2.mp4 [--hybride] [--id FD-IA]
-                       [--outil ComfyUI] [--auteur "Nom"] [--dossier SORTIE]
+  python marquer_ia.py file1.png file2.mp4 [--hybride] [--id FD-IA]
+                       [--outil ComfyUI] [--auteur "Name"] [--dossier OUTPUT]
                        [--verifier-seulement]
 
-Chaque resultat est aussi emis sur une ligne "@@{json}" lue par l'interface.
+Each result is also emitted as a "@@{json}" line read by the window.
 """
 
 import argparse
@@ -39,33 +40,34 @@ from pathlib import Path
 # Le Python portable n'ajoute pas le dossier du script aux imports
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import certificats  # noqa: E402
+from langue import T  # noqa: E402
 
-IPTC ="http://cv.iptc.org/newscodes/digitalsourcetype/"
+IPTC = "http://cv.iptc.org/newscodes/digitalsourcetype/"
 GENERE = IPTC + "trainedAlgorithmicMedia"
 HYBRIDE = IPTC + "compositeWithTrainedAlgorithmicMedia"
 
 # Libelles lisibles des valeurs IPTC DigitalSourceType les plus courantes
 LIBELLES_IPTC = {
-    "trainedAlgorithmicMedia": "genere par IA",
-    "compositeWithTrainedAlgorithmicMedia": "hybride (humain + IA)",
-    "algorithmicMedia": "cree par algorithme (sans IA)",
-    "algorithmicallyEnhanced": "ameliore par algorithme",
-    "compositeSynthetic": "composite synthetique",
-    "digitalCapture": "capture reelle (appareil)",
-    "negativeFilm": "scan de negatif",
-    "positiveFilm": "scan de diapositive",
-    "print": "scan de tirage",
-    "digitalArt": "art numerique (humain)",
-    "humanEdits": "retouches humaines",
-    "minorHumanEdits": "retouches humaines mineures",
-    "compositeCapture": "composite de captures",
-    "dataDrivenMedia": "media issu de donnees",
-    "virtualRecording": "enregistrement virtuel",
-    "screenCapture": "capture d'ecran",
+    "trainedAlgorithmicMedia": T("genere par IA", "AI-generated"),
+    "compositeWithTrainedAlgorithmicMedia": T("hybride (humain + IA)", "hybrid (human + AI)"),
+    "algorithmicMedia": T("cree par algorithme (sans IA)", "algorithmic (no AI)"),
+    "algorithmicallyEnhanced": T("ameliore par algorithme", "algorithmically enhanced"),
+    "compositeSynthetic": T("composite synthetique", "synthetic composite"),
+    "digitalCapture": T("capture reelle (appareil)", "real capture (camera)"),
+    "negativeFilm": T("scan de negatif", "negative film scan"),
+    "positiveFilm": T("scan de diapositive", "slide scan"),
+    "print": T("scan de tirage", "print scan"),
+    "digitalArt": T("art numerique (humain)", "digital art (human)"),
+    "humanEdits": T("retouches humaines", "human edits"),
+    "minorHumanEdits": T("retouches humaines mineures", "minor human edits"),
+    "compositeCapture": T("composite de captures", "composite of captures"),
+    "dataDrivenMedia": T("media issu de donnees", "data-driven media"),
+    "virtualRecording": T("enregistrement virtuel", "virtual recording"),
+    "screenCapture": T("capture d'ecran", "screen capture"),
 }
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
-SUFFIXE = "_marque"
+SUFFIXE = T("_marque", "_marked")
 
 _trustmark = None
 
@@ -100,6 +102,10 @@ def exiftool(*args):
         Path(chemin).unlink(missing_ok=True)
 
 
+def illisible(detail=""):
+    return T("lecture impossible", "cannot be read") + (f" : {detail}" if detail else "")
+
+
 # ---------------------------------------------------------------- TrustMark
 
 def charger_trustmark():
@@ -108,28 +114,31 @@ def charger_trustmark():
     if _trustmark is None:
         try:
             from trustmark import TrustMark
-            log("  (chargement du modele de filigrane, 10 a 30 s la premiere fois...)")
+            log(T("  (chargement du modele de filigrane, 10 a 30 s la premiere fois...)",
+                  "  (loading the watermark model, 10 to 30 s the first time...)"))
             _trustmark = TrustMark(verbose=False, model_type="Q")
         except Exception as e:  # module absent (version legere) ou modele introuvable
-            log(f"  [info] TrustMark indisponible ({e.__class__.__name__}) : filigrane non gere.")
+            log(T(f"  [info] TrustMark indisponible ({e.__class__.__name__}) : filigrane non gere.",
+                  f"  [info] TrustMark unavailable ({e.__class__.__name__}): no watermark."))
             _trustmark = False
     return _trustmark or None
 
 
 def verifier_trustmark(fichier):
     if fichier.suffix.lower() not in IMAGES:
-        return {"etat": "na", "texte": "sans objet"}
+        return {"etat": "na", "texte": T("sans objet", "not applicable")}
     tm = charger_trustmark()
     if tm is None:
-        return {"etat": "indispo", "texte": "non verifiable (version legere)"}
+        return {"etat": "indispo", "texte": T("non verifiable (version legere)", "cannot check (light version)")}
     try:
         from PIL import Image
         secret, present, _ = tm.decode(Image.open(fichier).convert("RGB"), MODE="text")
     except Exception as e:
-        return {"etat": "erreur", "texte": f"lecture impossible ({e.__class__.__name__})"}
+        return {"etat": "erreur", "texte": f"{illisible()} ({e.__class__.__name__})"}
     if present:
-        return {"etat": "present", "texte": f"present (id : {secret})" if secret else "present", "valeur": secret}
-    return {"etat": "absent", "texte": "absent"}
+        texte = T("present", "present") + (T(f" (id : {secret})", f" (id: {secret})") if secret else "")
+        return {"etat": "present", "texte": texte, "valeur": secret}
+    return {"etat": "absent", "texte": T("absent", "absent")}
 
 
 def poser_trustmark(entree, sortie, identifiant):
@@ -144,7 +153,7 @@ def poser_trustmark(entree, sortie, identifiant):
         marquee.save(sortie, quality=95)
     else:
         marquee.save(sortie)
-    log("  Filigrane TrustMark : pose")
+    log(T("  Filigrane TrustMark : pose", "  TrustMark watermark: added"))
     return True
 
 
@@ -159,18 +168,18 @@ def verifier_iptc(fichier):
     r = exiftool("-j", "-G1", "-DigitalSourceType", "-Creator", fichier)
     if r.returncode != 0 and not r.stdout.strip():
         msg = (r.stderr.strip().splitlines() or ["?"])[-1]
-        return {"etat": "erreur", "texte": "lecture impossible : " + msg[:120]}
+        return {"etat": "erreur", "texte": illisible(msg[:120])}
     try:
         donnees = json.loads(r.stdout)[0]
     except (ValueError, IndexError):
-        return {"etat": "erreur", "texte": "lecture impossible"}
+        return {"etat": "erreur", "texte": illisible()}
     valeurs = [str(v) for k, v in donnees.items() if k.endswith(":DigitalSourceType")]
     auteurs = [str(v) for k, v in donnees.items() if k.endswith(":Creator")]
     if not valeurs:
-        return {"etat": "absent", "texte": "absent"}
+        return {"etat": "absent", "texte": T("absent", "absent")}
     texte = libelle_iptc(valeurs[0])
     if auteurs:
-        texte += f" - auteur : {auteurs[0]}"
+        texte += T(f" - auteur : {auteurs[0]}", f" - author: {auteurs[0]}")
     return {"etat": "present", "texte": texte, "valeur": valeurs[0]}
 
 
@@ -180,10 +189,11 @@ def poser_iptc(fichier, source_type, auteur):
         args.append(f"-XMP-dc:Creator={auteur}")
     r = exiftool(*args, fichier)
     if r.returncode == 0:
-        log("  Metadonnee IPTC : ecrite")
+        log(T("  Metadonnee IPTC : ecrite", "  IPTC metadata: written"))
         return True
     # ExifTool ne sait pas ecrire dans tous les formats (ex. WAV) : on continue.
-    log("  [info] IPTC non ecrite pour ce format : " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    log(T("  [info] IPTC non ecrite pour ce format : ", "  [info] IPTC not written for this format: ")
+        + (r.stderr.strip().splitlines() or ["?"])[-1])
     return False
 
 
@@ -220,14 +230,14 @@ def verifier_c2pa(fichier):
         msg = (r.stderr.strip() or r.stdout.strip()).splitlines()
         msg = msg[-1] if msg else "?"
         if "No claim found" in msg:
-            return {"etat": "absent", "texte": "absent"}
+            return {"etat": "absent", "texte": T("absent", "absent")}
         if "unsupported" in msg.lower() or "not supported" in msg.lower():
-            return {"etat": "na", "texte": "format non pris en charge"}
-        return {"etat": "erreur", "texte": "lecture impossible : " + msg[:120]}
+            return {"etat": "na", "texte": T("format non pris en charge", "format not supported")}
+        return {"etat": "erreur", "texte": illisible(msg[:120])}
     try:
         store = json.loads(r.stdout)
     except ValueError:
-        return {"etat": "erreur", "texte": "reponse illisible"}
+        return {"etat": "erreur", "texte": T("reponse illisible", "unreadable answer")}
     actif = store.get("manifests", {}).get(store.get("active_manifest", ""), {})
 
     etat_validite = store.get("validation_state", "")
@@ -251,21 +261,25 @@ def verifier_c2pa(fichier):
     info_sig = actif.get("signature_info", {})
     nom_sig, org_sig = info_sig.get("common_name", ""), info_sig.get("issuer", "")
     signataire = (f"{nom_sig} ({org_sig})" if nom_sig and org_sig and org_sig not in nom_sig
-                  else nom_sig or org_sig or "inconnu")
+                  else nom_sig or org_sig or T("inconnu", "unknown"))
 
     confiance = ""
     if etat_validite == "Invalid":
-        texte = "present mais ALTERE (fichier modifie apres signature)"
+        texte = T("present mais ALTERE (fichier modifie apres signature)",
+                  "present but ALTERED (file modified after signing)")
     elif etat_validite == "Trusted":
         genre, autorite = origine_confiance(fichier)
         if genre == "officielle":
-            texte = "valide, signataire reconnu (liste officielle C2PA)"
-            confiance = "liste officielle C2PA"
+            texte = T("valide, signataire reconnu (liste officielle C2PA)",
+                      "valid, recognized signer (official C2PA list)")
+            confiance = T("liste officielle C2PA", "official C2PA list")
         else:
-            texte = f"valide, signataire reconnu par ce kit ({genre})"
-            confiance = f"{genre} : {autorite}"
+            libelle = certificats.libelle_genre(genre)
+            texte = T(f"valide, signataire reconnu par ce kit ({libelle})",
+                      f"valid, signer recognized by this kit ({libelle})")
+            confiance = T(f"{libelle} : {autorite}", f"{libelle}: {autorite}")
     else:
-        texte = "valide, signataire non reconnu"
+        texte = T("valide, signataire non reconnu", "valid, signer not recognized")
     return {
         "etat": "present", "texte": texte, "validite": etat_validite,
         "signataire": signataire, "generateur": generateur, "agent": agents[0] if agents else "",
@@ -296,10 +310,10 @@ def poser_c2pa(entree, sortie, source_type, outil):
         Path(chemin).unlink(missing_ok=True)
     if r.returncode == 0:
         info = certificats.lire_signature()
-        quoi = info.get("signataire", "") if "sign_cert" in manifeste else "signataire anonyme"
-        log(f"  Signature C2PA : posee ({quoi})")
+        quoi = info.get("signataire", "") if "sign_cert" in manifeste else T("signataire anonyme", "anonymous signer")
+        log(T(f"  Signature C2PA : posee ({quoi})", f"  C2PA signature: added ({quoi})"))
         return True
-    log("  [ERREUR] C2PA : " + (r.stderr.strip() or r.stdout.strip())[-300:])
+    log(T("  [ERREUR] C2PA : ", "  [ERROR] C2PA: ") + (r.stderr.strip() or r.stdout.strip())[-300:])
     shutil.copy2(entree, sortie)  # on garde au moins filigrane + IPTC
     return False
 
@@ -315,24 +329,19 @@ def verifier(fichier):
 
 
 def detail(v):
-    lignes = [f"  Filigrane TrustMark : {v['trustmark']['texte']}",
-              f"  IPTC (IA declaree)  : {v['iptc']['texte']}",
-              f"  Signature C2PA      : {v['c2pa']['texte']}"]
+    lignes = [T("  Filigrane TrustMark : ", "  TrustMark watermark : ") + v["trustmark"]["texte"],
+              T("  IPTC (IA declaree)  : ", "  IPTC (declared AI)  : ") + v["iptc"]["texte"],
+              T("  Signature C2PA      : ", "  C2PA signature      : ") + v["c2pa"]["texte"]]
     c = v["c2pa"]
     if c["etat"] == "present":
-        lignes.append(f"      signataire : {c['signataire']} | signe avec : {c['generateur'] or '?'}")
+        lignes.append(T(f"      signataire : {c['signataire']} | signe avec : {c['generateur'] or '?'}",
+                        f"      signer: {c['signataire']} | signed with: {c['generateur'] or '?'}"))
         if c.get("confiance"):
-            lignes.append(f"      reconnu par : {c['confiance']}")
+            lignes.append(T(f"      reconnu par : {c['confiance']}", f"      recognized by: {c['confiance']}"))
         if c["agent"] or c["source"]:
-            lignes.append(f"      outil declare : {c['agent'] or '?'}"
-                          + (f" | source : {c['source']}" if c["source"] else ""))
+            lignes.append(T("      outil declare : ", "      declared tool: ") + (c["agent"] or "?")
+                          + (T(f" | source : {c['source']}", f" | source: {c['source']}") if c["source"] else ""))
     return lignes
-
-
-def afficher(titre, v):
-    log(f"  {titre}")
-    for ligne in detail(v):
-        log(ligne)
 
 
 # ---------------------------------------------------------------- Marquage
@@ -370,14 +379,14 @@ def controler(v, attendu, identifiant, source_type):
     if attendu["trustmark"]:
         t = v["trustmark"]
         if t["etat"] != "present" or t.get("valeur") != identifiant:
-            problemes.append("filigrane non relu")
+            problemes.append(T("filigrane non relu", "watermark not read back"))
     if attendu["iptc"] and v["iptc"].get("valeur") != source_type:
-        problemes.append("IPTC non relue")
+        problemes.append(T("IPTC non relue", "IPTC not read back"))
     if attendu["c2pa"]:
         if v["c2pa"]["etat"] != "present" or v["c2pa"].get("validite") == "Invalid":
-            problemes.append("signature C2PA invalide")
+            problemes.append(T("signature C2PA invalide", "invalid C2PA signature"))
     else:
-        problemes.append("signature C2PA absente")
+        problemes.append(T("signature C2PA absente", "C2PA signature missing"))
     return problemes
 
 
@@ -387,45 +396,48 @@ def resume(v):
 
 def traiter(chemin, a, source_type, identifiant, dossier):
     log(f"\n> {chemin.name}")
-    log("  [1] Verification des marquages existants")
+    log(T("  [1] Verification des marquages existants", "  [1] Checking existing marks"))
     avant = verifier(chemin)
     for ligne in detail(avant):
         log(ligne)
 
     if avant["marque"]:
-        log("  [2] DEJA MARQUE : marquage refuse. Le fichier n'est pas modifie,")
-        log("      un marquage existant ne peut etre ni remplace ni retire.")
+        log(T("  [2] DEJA MARQUE : marquage refuse. Le fichier n'est pas modifie,",
+              "  [2] ALREADY MARKED: marking refused. The file is not modified,"))
+        log(T("      un marquage existant ne peut etre ni remplace ni retire.",
+              "      an existing mark can be neither replaced nor removed."))
         emettre({"fichier": chemin.name, "chemin": str(chemin), "statut": "deja_marque",
-                 "action": "fichier laisse intact", "verif": resume(avant),
+                 "action": T("fichier laisse intact", "file left untouched"), "verif": resume(avant),
                  "detail": "\n".join(detail(avant))})
         return "deja_marque"
 
     if a.verifier_seulement:
-        log("  [2] Aucun marquage trouve (mode verification seule : rien n'est modifie).")
+        log(T("  [2] Aucun marquage trouve (mode verification seule : rien n'est modifie).",
+              "  [2] No mark found (check-only mode: nothing is modified)."))
         emettre({"fichier": chemin.name, "chemin": str(chemin), "statut": "non_marque",
-                 "action": "aucune (verification seule)", "verif": resume(avant),
+                 "action": T("aucune (verification seule)", "none (check only)"), "verif": resume(avant),
                  "detail": "\n".join(detail(avant))})
         return "non_marque"
 
-    log("  [2] Aucun marquage trouve : marquage")
+    log(T("  [2] Aucun marquage trouve : marquage", "  [2] No mark found: marking"))
     sortie, attendu = marquer(chemin, dossier, source_type, identifiant, a.outil, a.auteur)
 
-    log(f"  [3] Verification du fichier marque : {sortie.name}")
+    log(T(f"  [3] Verification du fichier marque : {sortie.name}", f"  [3] Checking the marked file: {sortie.name}"))
     apres = verifier(sortie)
     for ligne in detail(apres):
         log(ligne)
     problemes = controler(apres, attendu, identifiant, source_type)
     if problemes:
-        log("  RESULTAT : marquage INCOMPLET (" + ", ".join(problemes) + ")")
+        log(T("  RESULTAT : marquage INCOMPLET (", "  RESULT: INCOMPLETE marking (") + ", ".join(problemes) + ")")
         statut = "incomplet"
     else:
-        log("  RESULTAT : marquage verifie, OK")
+        log(T("  RESULTAT : marquage verifie, OK", "  RESULT: marking checked, OK"))
         statut = "marque"
     emettre({"fichier": chemin.name, "chemin": str(sortie), "statut": statut,
-             "action": f"marque -> {sortie.name}", "verif": resume(apres),
-             "detail": "Avant :\n" + "\n".join(detail(avant)) +
-                       f"\n\nApres ({sortie.name}) :\n" + "\n".join(detail(apres)) +
-                       ("\n\nProblemes : " + ", ".join(problemes) if problemes else "")})
+             "action": T(f"marque -> {sortie.name}", f"marked -> {sortie.name}"), "verif": resume(apres),
+             "detail": T("Avant :\n", "Before:\n") + "\n".join(detail(avant)) +
+                       T(f"\n\nApres ({sortie.name}) :\n", f"\n\nAfter ({sortie.name}):\n") + "\n".join(detail(apres)) +
+                       (T("\n\nProblemes : ", "\n\nProblems: ") + ", ".join(problemes) if problemes else "")})
     return statut
 
 
@@ -443,40 +455,45 @@ def main():
 
     for outil in ("exiftool", "c2patool"):
         if shutil.which(outil) is None:
-            sys.exit(f"[ERREUR] {outil} introuvable : relancez 1_PREPARER_LA_CLE.bat")
+            sys.exit(T(f"[ERREUR] {outil} introuvable : relancez 1_PREPARER_LA_CLE.bat",
+                       f"[ERROR] {outil} not found: run 1_PREPARER_LA_CLE.bat again"))
 
     if not certificats.FUSION.exists():
         certificats.reconstruire_confiance()
-    log("Signature : " + certificats.etat()["texte"])
+    log(T("Signature : ", "Signature: ") + certificats.etat()["texte"])
 
     identifiant = a.id.strip()[:8] or "IA"
     source_type = HYBRIDE if a.hybride else GENERE
     dossier = Path(a.dossier) if a.dossier else None
     if a.verifier_seulement:
-        log("Mode : verification seule (aucun fichier n'est modifie)")
+        log(T("Mode : verification seule (aucun fichier n'est modifie)", "Mode: check only (no file is modified)"))
     else:
-        log(f"Mode : verification puis marquage | type : "
-            f"{'creation hybride' if a.hybride else 'entierement genere'} | identifiant : {identifiant}")
+        genre = T("creation hybride", "hybrid creation") if a.hybride else T("entierement genere", "fully generated")
+        log(T(f"Mode : verification puis marquage | type : {genre} | identifiant : {identifiant}",
+              f"Mode: check then mark | type: {genre} | identifier: {identifiant}"))
 
     compte = {}
     for f in a.fichiers:
         chemin = Path(f)
         if not chemin.is_file():
-            log(f"\n[ignore] {chemin.name} : ce n'est pas un fichier")
+            log(T(f"\n[ignore] {chemin.name} : ce n'est pas un fichier", f"\n[skipped] {chemin.name}: not a file"))
             continue
         try:
             statut = traiter(chemin, a, source_type, identifiant, dossier)
         except Exception as e:
             statut = "erreur"
-            log(f"  [ERREUR] {e}")
+            log(T(f"  [ERREUR] {e}", f"  [ERROR] {e}"))
             emettre({"fichier": chemin.name, "chemin": str(chemin), "statut": "erreur",
-                     "action": "erreur", "verif": None, "detail": str(e)})
+                     "action": T("erreur", "error"), "verif": None, "detail": str(e)})
         compte[statut] = compte.get(statut, 0) + 1
 
-    noms = {"marque": "marque(s) et verifie(s)", "incomplet": "marquage incomplet",
-            "deja_marque": "deja marque(s), refuse(s)", "non_marque": "sans marquage",
-            "erreur": "en erreur"}
-    log("\nTermine : " + (", ".join(f"{n} {noms[s]}" for s, n in compte.items()) or "aucun fichier"))
+    noms = {"marque": T("marque(s) et verifie(s)", "marked and checked"),
+            "incomplet": T("marquage incomplet", "incomplete marking"),
+            "deja_marque": T("deja marque(s), refuse(s)", "already marked, refused"),
+            "non_marque": T("sans marquage", "without marks"),
+            "erreur": T("en erreur", "with errors")}
+    log(T("\nTermine : ", "\nDone: ")
+        + (", ".join(f"{n} {noms[s]}" for s, n in compte.items()) or T("aucun fichier", "no file")))
 
 
 if __name__ == "__main__":

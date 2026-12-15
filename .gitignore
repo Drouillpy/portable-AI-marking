@@ -18,3 +18,5 @@ __pycache__/
 app/_capture_tmp.ps1
 *_marque.*
 *_marque_*.*
+*_marked.*
+*_marked_*.*

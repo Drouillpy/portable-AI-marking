@@ -31,22 +31,22 @@ if (-not (Test-Path "$Py\python.exe")) {
     Add-Content $pth.FullName "Lib\site-packages"
     Invoke-WebRequest "https://bootstrap.pypa.io/get-pip.py" -OutFile "$Tmp\get-pip.py"
     & "$Py\python.exe" "$Tmp\get-pip.py" --no-warn-script-location
-} else { Write-Host "Deja present." }
+} else { Write-Host "Deja present / already present." }
 
 # 2. Bibliotheques Python
-Etape "2/6 Bibliotheques Python"
+Etape "2/6 Bibliotheques Python / Python libraries"
 # pillow : images ; cryptography : certificats de signature C2PA (autorite maison, .p12)
 & "$Py\python.exe" -m pip install --no-warn-script-location --upgrade pillow cryptography
-if ($LASTEXITCODE -ne 0) { throw "Echec de l'installation de pillow / cryptography." }
+if ($LASTEXITCODE -ne 0) { throw "Echec de l'installation de pillow / cryptography - installation failed." }
 if (-not $SansFiligrane) {
-    Write-Host "Installation de PyTorch (version processeur, environ 1 Go) : patience..."
+    Write-Host "Installation de PyTorch (version processeur, environ 1 Go) / installing PyTorch (CPU, about 1 GB)..."
     & "$Py\python.exe" -m pip install --no-warn-script-location torch torchvision --index-url https://download.pytorch.org/whl/cpu
     & "$Py\python.exe" -m pip install --no-warn-script-location trustmark
-    if ($LASTEXITCODE -ne 0) { throw "Echec de l'installation de TrustMark (voir le message ci-dessus)." }
-    Write-Host "Telechargement des modeles TrustMark (premiere utilisation)..."
+    if ($LASTEXITCODE -ne 0) { throw "Echec de l'installation de TrustMark / TrustMark installation failed (see above)." }
+    Write-Host "Telechargement des modeles TrustMark / downloading the TrustMark models..."
     & "$Py\python.exe" -c "from trustmark import TrustMark; TrustMark(verbose=False, model_type='Q'); print('TrustMark pret')"
-    if ($LASTEXITCODE -ne 0) { throw "Echec du telechargement des modeles TrustMark." }
-} else { Write-Host "Filigrane TrustMark ignore (-SansFiligrane)." }
+    if ($LASTEXITCODE -ne 0) { throw "Echec du telechargement des modeles TrustMark / TrustMark model download failed." }
+} else { Write-Host "Filigrane TrustMark ignore / TrustMark watermark skipped (-SansFiligrane)." }
 
 # 3. ExifTool (version Windows officielle)
 Etape "3/6 ExifTool"
@@ -56,7 +56,7 @@ if (-not (Test-Path "$Outils\exiftool.exe")) {
     # reellement present dans la liste des fichiers.
     $rss = (Invoke-WebRequest "https://sourceforge.net/projects/exiftool/rss?path=/" -UseBasicParsing).Content
     $nom = [regex]::Matches($rss, 'exiftool-[\d.]+_64\.zip') | Select-Object -First 1 -ExpandProperty Value
-    if (-not $nom) { throw "Aucune version Windows d'ExifTool trouvee sur SourceForge." }
+    if (-not $nom) { throw "Aucune version Windows d'ExifTool trouvee / no Windows ExifTool found on SourceForge." }
     Write-Host "Version : $nom"
     $zip = "$Tmp\exiftool.zip"
     Invoke-WebRequest "https://sourceforge.net/projects/exiftool/files/$nom/download" -OutFile $zip -UserAgent "Wget" -UseBasicParsing
@@ -66,7 +66,7 @@ if (-not (Test-Path "$Outils\exiftool.exe")) {
     Copy-Item $exe.FullName "$Outils\exiftool.exe" -Force
     $files = Get-ChildItem $dest -Recurse -Directory -Filter "exiftool_files" | Select-Object -First 1
     if ($files) { Copy-Item $files.FullName "$Outils\exiftool_files" -Recurse -Force }
-} else { Write-Host "Deja present." }
+} else { Write-Host "Deja present / already present." }
 
 # 4. c2patool (derniere version Windows sur GitHub)
 Etape "4/6 c2patool"
@@ -76,26 +76,26 @@ if (-not (Test-Path "$Outils\c2patool.exe")) {
              ForEach-Object { $_.assets } |
              Where-Object { $_.name -like "*windows*" -and $_.name -like "*.zip" } |
              Select-Object -First 1
-    if (-not $asset) { throw "Aucune version Windows de c2patool trouvee sur GitHub." }
+    if (-not $asset) { throw "Aucune version Windows de c2patool trouvee / no Windows c2patool found on GitHub." }
     Write-Host "Version : $($asset.name)"
     $zip = "$Tmp\c2patool.zip"
     Invoke-WebRequest $asset.browser_download_url -OutFile $zip
     Expand-Archive $zip -DestinationPath "$Tmp\c2patool" -Force
     $exe = Get-ChildItem "$Tmp\c2patool" -Recurse -Filter "c2patool.exe" | Select-Object -First 1
     Copy-Item $exe.FullName "$Outils\c2patool.exe" -Force
-} else { Write-Host "Deja present." }
+} else { Write-Host "Deja present / already present." }
 
 # 5. Liste de confiance officielle C2PA (pour reconnaitre les signataires)
-Etape "5/6 Liste de confiance C2PA"
+Etape "5/6 Liste de confiance C2PA / C2PA trust list"
 & "$Py\python.exe" "$App\certificats.py" liste
-if ($LASTEXITCODE -ne 0) { Write-Host "Liste non telechargee : le kit fonctionne, mettez-la a jour plus tard (Gerer la signature)." -ForegroundColor Yellow }
+if ($LASTEXITCODE -ne 0) { Write-Host "Liste non telechargee : le kit fonctionne, mettez-la a jour plus tard (Gerer la signature). / List not downloaded: the kit works, update it later (Manage signature)." -ForegroundColor Yellow }
 
 # 6. Nettoyage et test
-Etape "6/6 Verification"
+Etape "6/6 Verification / check"
 Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 & "$Outils\exiftool.exe" -ver
 & "$Outils\c2patool.exe" --version
 & "$Py\python.exe" --version
 
 Write-Host ""
-Write-Host "Kit pret. Lancez MARQUAGE.bat et glissez vos fichiers dans la fenetre." -ForegroundColor Green
+Write-Host "Kit pret. Lancez MARQUAGE.bat et glissez vos fichiers dans la fenetre." -ForegroundColor Green; Write-Host "Kit ready. Run MARQUAGE.bat and drop your files in the window." -ForegroundColor Green
