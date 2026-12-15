@@ -1,0 +1,151 @@
+KIT PORTABLE DE MARQUAGE IA - VERSION 3 (Windows 10 / 11)
+=========================================================
+
+Nouveau dans la v3 : une signature C2PA "reconnue"
+--------------------------------------------------
+Bouton "Gerer la signature..." dans la fenetre :
+
+  - Creer / renouveler mon autorite maison
+      Le kit cree VOTRE autorite de certification et votre certificat de
+      signature. Vos fichiers apparaissent alors "signataire reconnu par ce
+      kit (votre autorite)". L'autorite est gardee quand vous renouvelez le
+      certificat : les fichiers deja signes restent reconnus.
+
+  - Charger un certificat (.p12, .pfx, ou .pem + cle)
+      Pour un certificat obtenu aupres d'une autorite (SSL.com, DigiCert...)
+      ou fourni par une autre personne. Le kit fait un essai de signature
+      avant de l'activer et indique s'il est reconnu.
+
+  - Importer une autorite de confiance / Exporter mon autorite
+      Pour reconnaitre les signatures des autres : une personne exporte son
+      autorite (fichier .pem PUBLIC), les autres l'importent dans leur kit.
+      Les fichiers signes par cette autorite deviennent "reconnus".
+
+  - Mettre a jour la liste officielle C2PA (Internet)
+      Liste des autorites reconnues par la C2PA. Elle permet d'afficher
+      "reconnu (liste officielle C2PA)" pour les fichiers signes par Adobe,
+      Google, Samsung, les appareils photo compatibles, etc.
+
+  - Voir les autorites reconnues
+      Tableau de toutes les autorites acceptees par le kit : la votre et
+      les importees (en vert, reconnues par ce kit seulement), puis celles
+      de la liste officielle C2PA, avec leur organisation et leur fin de
+      validite.
+
+  - Signer sans mon nom : signataire anonyme, fonctionnement de la v2.
+      Le kit signe alors avec le certificat d'essai anonyme fourni avec
+      c2patool. Il sert seulement a essayer le kit tout de suite, sans rien
+      creer : les signatures sont valides (le fichier n'a pas ete modifie)
+      mais le signataire n'est reconnu par personne. Sa cle privee est
+      publique : n'importe qui peut signer avec. Pour un vrai travail,
+      creez votre autorite maison ou chargez un certificat.
+
+IMPORTANT - ce que "reconnu" veut dire
+  Une autorite maison n'est reconnue QUE par les kits qui l'ont importee.
+  contentcredentials.org/verify et les reseaux sociaux continueront
+  d'afficher "signataire inconnu" : seule une autorite de la liste
+  officielle C2PA est reconnue partout, et elle n'accorde ses certificats
+  qu'aux logiciels qui ont passe le programme de conformite C2PA.
+
+Securite
+  Les cles privees sont dans le dossier "certificats" (actif\cle.pem et
+  autorite\ca_cle.pem), non chiffrees. Quiconque les copie peut signer a
+  votre nom : ne pretez pas la cle USB et ne partagez jamais ce dossier.
+  Pour partager, utilisez uniquement "Exporter mon autorite".
+  Sans horodatage, une signature n'est plus reconnue une fois le
+  certificat expire (5 ans pour le certificat maison).
+
+Nouveau dans la v2 (toujours present)
+-------------------------------------
+Ce kit verifie puis marque vos images, videos et sons generes avec l'IA,
+sans rien installer sur le PC. Tout reste dans ce dossier (cle USB comprise).
+
+Nouveau dans la v2 : verification automatique
+---------------------------------------------
+Chaque fichier glisse passe par trois etapes :
+  1. VERIFICATION : le kit cherche les marquages deja presents
+     (filigrane TrustMark, IPTC DigitalSourceType, signature C2PA,
+     y compris celles posees par Adobe, OpenAI, un appareil photo...).
+  2. DECISION :
+     - rien trouve      -> marquage complet sur une copie "_marque" ;
+     - deja marque      -> REFUS : le fichier n'est ni modifie, ni copie.
+       Un marquage existant ne peut etre ni remplace ni retire, meme
+       s'il est altere ou s'il declare autre chose (ex. photo reelle).
+  3. VERIFICATION FINALE : la copie marquee est relue et chaque
+     marquage controle. Le resultat s'affiche dans le tableau :
+       vert   = marque et verifie
+       orange = deja marque, refuse
+       jaune  = marquage incomplet
+       rouge  = erreur
+     Double-cliquez sur une ligne pour le detail (signataire, outil...).
+
+Le mode "Verifier seulement" lit les marquages sans rien modifier :
+pratique pour controler un fichier recu ou un export.
+Une signature C2PA "ALTEREE" signifie que le fichier a ete modifie
+apres sa signature.
+
+Ce que fait le marquage
+-----------------------
+1. Images (PNG, JPG, WEBP) : filigrane invisible TrustMark, qui resiste a la
+   compression (version complete seulement).
+2. Tous fichiers : metadonnee IPTC "DigitalSourceType", lue par Instagram,
+   Facebook et Google (ExifTool ne sait pas l'ecrire dans tous les formats,
+   par exemple le WAV : le kit le signale et continue).
+3. Tous fichiers : signature C2PA (Content Credentials).
+
+L'original n'est jamais modifie : une copie "nom_marque.ext" est creee a cote.
+
+ETAPE 1 - Preparer la cle (une seule fois, sur un PC avec Internet)
+-------------------------------------------------------------------
+Copiez ce dossier sur la cle USB, puis double-cliquez sur :
+  - 1_PREPARER_LA_CLE.bat          version complete, avec filigrane (~1,2 Go)
+  - ou 1b_PREPARER_VERSION_LEGERE.bat   sans filigrane TrustMark (~100 Mo)
+
+Le script telecharge dans le dossier : Python portable officiel, les
+bibliotheques, ExifTool et c2patool. Rien n'est installe sur Windows.
+
+ETAPE 2 - Marquer (sur n'importe quel PC Windows, sans Internet)
+----------------------------------------------------------------
+Double-cliquez sur MARQUAGE.bat, puis :
+  - glissez vos fichiers dans la zone bleue,
+  - ou cliquez sur "Choisir des fichiers...",
+  - ou glissez directement vos fichiers sur l'icone MARQUAGE.bat.
+
+Choisissez "Entierement genere" ou "Creation hybride (humain + IA)".
+Vos reglages sont memorises d'une fois sur l'autre.
+
+Verifier un fichier marque
+--------------------------
+Le plus simple : MARQUAGE.bat, mode "Verifier seulement".
+En ligne de commande, dans le dossier "outils" :
+  c2patool "C:\chemin\image_marque.png"
+  exiftool -DigitalSourceType "C:\chemin\image_marque.png"
+Ou deposez le fichier sur https://contentcredentials.org/verify
+
+A savoir
+--------
+- Marquez APRES l'export final : tout reencodage (Premiere, DaVinci,
+  ComfyUI, ffmpeg) efface les metadonnees et la signature. Seul le
+  filigrane survit.
+- Par defaut, la signature C2PA est anonyme (certificat d'essai de
+  c2patool) : elle apparait comme "signataire inconnu". Creez votre
+  autorite maison (voir plus haut) pour une signature a votre nom.
+- Le premier fichier peut prendre 10 a 30 secondes (chargement du modele
+  de filigrane depuis la cle).
+- La verification ne detecte que ces trois marquages. Les filigranes
+  proprietaires (ex. SynthID de Google) ne sont pas lisibles hors ligne :
+  "aucun marquage" ne prouve donc pas qu'un fichier n'est pas IA.
+- Si le PC bloque PowerShell (PC d'entreprise), le kit ne
+  pourra pas s'ouvrir : demandez au service informatique.
+- Si Windows affiche "Windows a protege votre ordinateur" : Informations
+  complementaires > Executer quand meme.
+
+Contenu du dossier
+------------------
+  MARQUAGE.bat                    lance la fenetre de verification / marquage
+  1_PREPARER_LA_CLE.bat           preparation complete
+  1b_PREPARER_VERSION_LEGERE.bat  preparation sans filigrane
+  app\                            scripts du kit
+  certificats\                    certificats, cles privees et listes de
+                                  confiance (A PROTEGER)
+  python\  outils\                crees par la preparation

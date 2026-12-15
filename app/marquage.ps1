@@ -1,0 +1,478 @@
+﻿# marquage.ps1 (v3) - Interface glisser-déposer : vérification puis marquage IA,
+# avec choix du certificat de signature C2PA (non reconnu, autorité maison, certificat chargé)
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$App     = $PSScriptRoot
+$Racine  = Split-Path $App -Parent
+$Python  = Join-Path $Racine "python\python.exe"
+$Outils  = Join-Path $Racine "outils"
+$Script  = Join-Path $App "marquer_ia.py"
+$ScriptCertif = Join-Path $App "certificats.py"
+$Reglage = Join-Path $App "reglages.json"
+$global:DernierDossier = $null
+$global:Details = @{}
+
+# ---------- Réglages mémorisés ----------
+$cfg = @{ hybride = $false; id = "FD-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false }
+if (Test-Path $Reglage) {
+    try { $j = Get-Content $Reglage -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($k in @("hybride","id","outil","auteur","verifier")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
+}
+
+function Couleur($r, $g, $b) { [System.Drawing.Color]::FromArgb($r, $g, $b) }
+function Point($x, $y) { New-Object System.Drawing.Point($x, $y) }
+function Taille($w, $h) { New-Object System.Drawing.Size($w, $h) }
+
+# ---------- Fenêtre ----------
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "Marquage IA v3 - vérification, marquage et signature"
+$form.Size = Taille 920 870
+$form.StartPosition = "CenterScreen"
+$form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$form.MinimumSize = Taille 820 780
+
+$TexteZone = "Glissez ici vos images, vidéos ou sons`r`n1. vérification   2. marquage s'il n'y en a pas   3. vérification finale"
+$zone = New-Object System.Windows.Forms.Label
+$zone.Text = $TexteZone
+$zone.TextAlign = "MiddleCenter"
+$zone.Font = New-Object System.Drawing.Font("Segoe UI", 12, [System.Drawing.FontStyle]::Bold)
+$zone.ForeColor = Couleur 43 87 151
+$zone.BackColor = Couleur 235 241 250
+$zone.BorderStyle = "FixedSingle"
+$zone.Location = Point 15 15
+$zone.Size = Taille 875 95
+$zone.Anchor = "Top,Left,Right"
+$zone.AllowDrop = $true
+$form.Controls.Add($zone)
+
+# Mode
+$grpMode = New-Object System.Windows.Forms.GroupBox
+$grpMode.Text = "Mode"
+$grpMode.Location = Point 15 118
+$grpMode.Size = Taille 430 55
+$rMarquer = New-Object System.Windows.Forms.RadioButton
+$rMarquer.Text = "Vérifier puis marquer"; $rMarquer.Location = Point 12 22; $rMarquer.AutoSize = $true
+$rVerifier = New-Object System.Windows.Forms.RadioButton
+$rVerifier.Text = "Vérifier seulement"; $rVerifier.Location = Point 220 22; $rVerifier.AutoSize = $true
+if ($cfg.verifier) { $rVerifier.Checked = $true } else { $rMarquer.Checked = $true }
+$grpMode.Controls.AddRange(@($rMarquer, $rVerifier))
+$form.Controls.Add($grpMode)
+
+# Type de contenu
+$grp = New-Object System.Windows.Forms.GroupBox
+$grp.Text = "Type de contenu (pour le marquage)"
+$grp.Location = Point 460 118
+$grp.Size = Taille 430 55
+$grp.Anchor = "Top,Left,Right"
+$rGen = New-Object System.Windows.Forms.RadioButton
+$rGen.Text = "Entièrement généré par IA"; $rGen.Location = Point 12 22; $rGen.AutoSize = $true
+$rHyb = New-Object System.Windows.Forms.RadioButton
+$rHyb.Text = "Hybride (humain + IA)"; $rHyb.Location = Point 230 22; $rHyb.AutoSize = $true
+if ($cfg.hybride) { $rHyb.Checked = $true } else { $rGen.Checked = $true }
+$grp.Controls.AddRange(@($rGen, $rHyb))
+$form.Controls.Add($grp)
+
+function Champ($libelle, $valeur, $y, $max) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = $libelle; $l.Location = Point 15 ($y + 3); $l.AutoSize = $true
+    $t = New-Object System.Windows.Forms.TextBox
+    $t.Text = $valeur; $t.Location = Point 220 $y
+    $t.Size = Taille 670 25; $t.Anchor = "Top,Left,Right"
+    if ($max) { $t.MaxLength = $max }
+    $form.Controls.AddRange(@($l, $t)); return $t
+}
+$tId     = Champ "Identifiant caché (8 car. max)" $cfg.id 183 8
+$tOutil  = Champ "Outil / modèle utilisé" $cfg.outil 213 0
+$tAuteur = Champ "Auteur" $cfg.auteur 243 0
+
+function Maj-Mode {
+    $m = $rMarquer.Checked
+    foreach ($c in @($grp, $tId, $tOutil, $tAuteur)) { $c.Enabled = $m }
+}
+$rMarquer.Add_CheckedChanged({ Maj-Mode })
+Maj-Mode
+
+# Signature C2PA
+$grpSig = New-Object System.Windows.Forms.GroupBox
+$grpSig.Text = "Signature C2PA"
+$grpSig.Location = Point 15 275
+$grpSig.Size = Taille 875 58
+$grpSig.Anchor = "Top,Left,Right"
+$lSig = New-Object System.Windows.Forms.Label
+$lSig.Location = Point 12 25; $lSig.Size = Taille 640 22; $lSig.Anchor = "Top,Left,Right"
+$lSig.AutoEllipsis = $true
+$bSig = New-Object System.Windows.Forms.Button
+$bSig.Text = "Gérer la signature..."
+$bSig.Location = Point 670 19; $bSig.Size = Taille 195 30; $bSig.Anchor = "Top,Right"
+$grpSig.Controls.AddRange(@($lSig, $bSig))
+$form.Controls.Add($grpSig)
+
+$bChoisir = New-Object System.Windows.Forms.Button
+$bChoisir.Text = "Choisir des fichiers..."
+$bChoisir.Location = Point 15 343; $bChoisir.Size = Taille 180 30
+$bOuvrir = New-Object System.Windows.Forms.Button
+$bOuvrir.Text = "Ouvrir le dossier des fichiers"
+$bOuvrir.Location = Point 205 343; $bOuvrir.Size = Taille 230 30
+$bOuvrir.Enabled = $false
+$bVider = New-Object System.Windows.Forms.Button
+$bVider.Text = "Vider le tableau"
+$bVider.Location = Point 445 343; $bVider.Size = Taille 150 30
+$form.Controls.AddRange(@($bChoisir, $bOuvrir, $bVider))
+
+# ---------- Tableau de vérification ----------
+$titreGrille = New-Object System.Windows.Forms.Label
+$titreGrille.Text = "Vérification des marquages (double-clic sur une ligne pour le détail)"
+$titreGrille.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+$titreGrille.Location = Point 15 383; $titreGrille.AutoSize = $true
+$form.Controls.Add($titreGrille)
+
+$grille = New-Object System.Windows.Forms.DataGridView
+$grille.Location = Point 15 405
+$grille.Size = Taille 875 235
+$grille.Anchor = "Top,Bottom,Left,Right"
+$grille.ReadOnly = $true
+$grille.AllowUserToAddRows = $false
+$grille.AllowUserToDeleteRows = $false
+$grille.AllowUserToResizeRows = $false
+$grille.RowHeadersVisible = $false
+$grille.SelectionMode = "FullRowSelect"
+$grille.MultiSelect = $false
+$grille.BackgroundColor = [System.Drawing.Color]::White
+$grille.AutoSizeColumnsMode = "Fill"
+$grille.DefaultCellStyle.WrapMode = "True"
+$grille.AutoSizeRowsMode = "AllCells"
+$grille.ColumnHeadersDefaultCellStyle.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
+foreach ($c in @(@("Fichier", 18), @("Résultat", 20), @("Filigrane TrustMark", 18), @("IPTC (IA déclarée)", 20), @("Signature C2PA", 24))) {
+    $i = $grille.Columns.Add($c[0], $c[0]); $grille.Columns[$i].FillWeight = $c[1]
+    $grille.Columns[$i].SortMode = "NotSortable"
+}
+$form.Controls.Add($grille)
+
+# ---------- Journal ----------
+$journal = New-Object System.Windows.Forms.TextBox
+$journal.Multiline = $true; $journal.ReadOnly = $true; $journal.ScrollBars = "Vertical"
+$journal.Font = New-Object System.Drawing.Font("Consolas", 9)
+$journal.BackColor = [System.Drawing.Color]::White
+$journal.Location = Point 15 650
+$journal.Size = Taille 875 135
+$journal.Anchor = "Bottom,Left,Right"
+$form.Controls.Add($journal)
+
+$info = New-Object System.Windows.Forms.Label
+$info.Text = "Un fichier déjà marqué n'est jamais modifié : son marquage ne peut être ni remplacé ni retiré. " +
+             "Les originaux restent intacts : une copie « _marque » est créée à côté. Marquez après l'export final."
+$info.ForeColor = [System.Drawing.Color]::DimGray
+$info.Location = Point 15 790; $info.Size = Taille 875 36
+$info.Anchor = "Bottom,Left,Right"
+$form.Controls.Add($info)
+
+function Ecrire($t) { $journal.AppendText($t + "`r`n"); [System.Windows.Forms.Application]::DoEvents() }
+
+function Sauver-Reglages {
+    @{ hybride = $rHyb.Checked; id = $tId.Text; outil = $tOutil.Text; auteur = $tAuteur.Text; verifier = $rVerifier.Checked } |
+        ConvertTo-Json | Set-Content $Reglage -Encoding UTF8
+}
+
+function Citer($s) { '"' + ($s -replace '"', '\"') + '"' }
+
+function Case($couche) {
+    if ($null -eq $couche) { return "" }
+    switch ($couche.etat) {
+        "present" { return "✔ " + $couche.texte }
+        "absent"  { return "✘ absent" }
+        "na"      { return "– " + $couche.texte }
+        default   { return "? " + $couche.texte }
+    }
+}
+
+$Statuts = @{
+    "marque"      = @("✔ MARQUÉ ET VÉRIFIÉ",        (Couleur 220 245 220))
+    "incomplet"   = @("⚠ MARQUAGE INCOMPLET",       (Couleur 255 243 205))
+    "deja_marque" = @("⛔ DÉJÀ MARQUÉ : refusé",     (Couleur 255 228 200))
+    "non_marque"  = @("○ AUCUN MARQUAGE",            (Couleur 240 240 240))
+    "erreur"      = @("✘ ERREUR",                    (Couleur 255 215 215))
+}
+
+function Ajouter-Ligne($r) {
+    $s = $Statuts[$r.statut]; if (-not $s) { $s = @($r.statut, [System.Drawing.Color]::White) }
+    $resultat = $s[0] + "`r`n" + $r.action
+    $v = $r.verif
+    if ($v) { $i = $grille.Rows.Add($r.fichier, $resultat, (Case $v.trustmark), (Case $v.iptc), (Case $v.c2pa)) }
+    else    { $i = $grille.Rows.Add($r.fichier, $resultat, "", "", "") }
+    $grille.Rows[$i].DefaultCellStyle.BackColor = $s[1]
+    $grille.Rows[$i].DefaultCellStyle.SelectionBackColor = $s[1]
+    $grille.Rows[$i].DefaultCellStyle.SelectionForeColor = [System.Drawing.Color]::Black
+    $grille.Rows[$i].Tag = "$($r.fichier)`r`n$($s[0])`r`n$($r.action)`r`n`r`n$($r.detail -replace "`n", "`r`n")"
+    $grille.FirstDisplayedScrollingRowIndex = $i
+    [System.Windows.Forms.Application]::DoEvents()
+}
+
+function Traiter($fichiers) {
+    if (-not (Test-Path $Python)) {
+        [System.Windows.Forms.MessageBox]::Show("Le kit n'est pas préparé.`r`nLancez d'abord 1_PREPARER_LA_CLE.bat (avec Internet).", "Marquage IA") | Out-Null
+        return
+    }
+    $fichiers = @($fichiers | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    if ($fichiers.Count -eq 0) { Ecrire "Aucun fichier valide (les dossiers ne sont pas pris en charge)."; return }
+    Sauver-Reglages
+    $zone.Text = if ($rVerifier.Checked) { "Vérification en cours..." } else { "Vérification et marquage en cours..." }
+    $zone.AllowDrop = $false; $bChoisir.Enabled = $false; $grpMode.Enabled = $false; $bSig.Enabled = $false
+    $form.Cursor = "WaitCursor"
+    Ecrire ("-" * 70); Ecrire "$($fichiers.Count) fichier(s) - chargement des outils..."
+
+    $arg = @("-u", (Citer $Script))
+    $arg += $fichiers | ForEach-Object { Citer $_ }
+    if ($rHyb.Checked) { $arg += "--hybride" }
+    if ($rVerifier.Checked) { $arg += "--verifier-seulement" }
+    $arg += @("--id", (Citer $tId.Text), "--outil", (Citer $tOutil.Text), "--auteur", (Citer $tAuteur.Text))
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Python
+    $psi.Arguments = $arg -join " "
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.EnvironmentVariables["PATH"] = "$Outils;" + $psi.EnvironmentVariables["PATH"]
+    $psi.EnvironmentVariables["PYTHONUTF8"] = "1"
+    $psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
+    $psi.EnvironmentVariables["PYTHONWARNINGS"] = "ignore"
+    try {
+        $p = [System.Diagnostics.Process]::Start($psi)
+        while (($ligne = $p.StandardOutput.ReadLine()) -ne $null) {
+            if ($ligne.StartsWith("@@")) {
+                try { Ajouter-Ligne ($ligne.Substring(2) | ConvertFrom-Json) } catch { Ecrire "[interface] ligne de résultat illisible" }
+            } else { Ecrire $ligne }
+        }
+        $p.WaitForExit()
+    } catch { Ecrire "[ERREUR] $($_.Exception.Message)" }
+
+    $global:DernierDossier = Split-Path $fichiers[0] -Parent
+    $bOuvrir.Enabled = $true
+    $zone.Text = $TexteZone
+    $zone.AllowDrop = $true; $bChoisir.Enabled = $true; $grpMode.Enabled = $true; $bSig.Enabled = $true; $form.Cursor = "Default"
+}
+
+# ---------- Signature C2PA ----------
+function Lancer-Certif($arguments, $entree) {
+    # Lance certificats.py ; $entree (mot de passe) est envoyé sur l'entrée standard, jamais en argument.
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Python
+    $psi.Arguments = (@("-u", (Citer $ScriptCertif)) + $arguments) -join " "
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardInput = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.EnvironmentVariables["PATH"] = "$Outils;" + $psi.EnvironmentVariables["PATH"]
+    $psi.EnvironmentVariables["PYTHONUTF8"] = "1"
+    $psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
+    $psi.EnvironmentVariables["PYTHONWARNINGS"] = "ignore"
+    $res = @{ lignes = @(); etat = $null; ok = $false }
+    try {
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $octets = [System.Text.Encoding]::UTF8.GetBytes("$entree`n")
+        $p.StandardInput.BaseStream.Write($octets, 0, $octets.Length)
+        $p.StandardInput.Close()
+        while (($l = $p.StandardOutput.ReadLine()) -ne $null) {
+            if ($l.StartsWith("@@")) { try { $res.etat = $l.Substring(2) | ConvertFrom-Json } catch {} }
+            else { $res.lignes += $l }
+        }
+        $p.WaitForExit()
+        $res.ok = ($p.ExitCode -eq 0)
+    } catch { $res.lignes += "[ERREUR] $($_.Exception.Message)" }
+    return $res
+}
+
+function Afficher-Etat-Signature($etat) {
+    if (-not $etat) { $lSig.Text = "État de la signature inconnu"; return }
+    $lSig.Text = $etat.texte
+    $lSig.ForeColor = if ($etat.mode -eq "test") { [System.Drawing.Color]::DarkOrange } else { [System.Drawing.Color]::DarkGreen }
+}
+
+function Maj-Signature {
+    if (-not (Test-Path $Python)) { $lSig.Text = "Kit non préparé"; return }
+    Afficher-Etat-Signature (Lancer-Certif @("etat") "").etat
+}
+
+function Action-Certif($arguments, $entree, $titre) {
+    $form.Cursor = "WaitCursor"
+    $r = Lancer-Certif $arguments $entree
+    $form.Cursor = "Default"
+    Afficher-Etat-Signature $r.etat
+    foreach ($l in $r.lignes) { Ecrire "[signature] $l" }
+    $icone = if ($r.ok) { "Information" } else { "Warning" }
+    [System.Windows.Forms.MessageBox]::Show(($r.lignes -join "`r`n"), $titre, "OK", $icone) | Out-Null
+    return $r.ok
+}
+
+function Demander($titre, $champs, $motDePasse) {
+    # Petite boîte de saisie : $champs = liste de @(libellé, valeur par défaut). Renvoie les valeurs ou $null.
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = $titre; $d.FormBorderStyle = "FixedDialog"; $d.StartPosition = "CenterParent"
+    $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.Font = $form.Font
+    $y = 15; $boites = @()
+    foreach ($c in $champs) {
+        $l = New-Object System.Windows.Forms.Label; $l.Text = $c[0]; $l.Location = Point 15 ($y + 3); $l.AutoSize = $true
+        $t = New-Object System.Windows.Forms.TextBox; $t.Text = $c[1]; $t.Location = Point 170 $y; $t.Size = Taille 300 25
+        if ($motDePasse) { $t.UseSystemPasswordChar = $true }
+        $d.Controls.AddRange(@($l, $t)); $boites += $t; $y += 32
+    }
+    $ok = New-Object System.Windows.Forms.Button; $ok.Text = "Valider"; $ok.Location = Point 290 ($y + 8); $ok.Size = Taille 85 30
+    $ok.DialogResult = "OK"
+    $an = New-Object System.Windows.Forms.Button; $an.Text = "Annuler"; $an.Location = Point 385 ($y + 8); $an.Size = Taille 85 30
+    $an.DialogResult = "Cancel"
+    $d.Controls.AddRange(@($ok, $an)); $d.AcceptButton = $ok; $d.CancelButton = $an
+    $d.ClientSize = Taille 490 ($y + 50)
+    if ($d.ShowDialog($form) -ne "OK") { return $null }
+    return @($boites | ForEach-Object { $_.Text })
+}
+
+function Afficher-Autorites($parent) {
+    # Tableau des autorités reconnues : liste officielle C2PA, autorité maison, autorités importées.
+    $r = Lancer-Certif @("autorites") ""
+    $v = New-Object System.Windows.Forms.Form
+    $v.Text = "Autorités reconnues par ce kit"; $v.StartPosition = "CenterParent"; $v.Font = $form.Font
+    $v.ClientSize = Taille 900 520; $v.MinimizeBox = $false
+    $info = New-Object System.Windows.Forms.Label; $info.Dock = "Top"; $info.Height = 46
+    $info.Padding = New-Object System.Windows.Forms.Padding(8, 6, 8, 0)
+    $g = New-Object System.Windows.Forms.DataGridView
+    $g.Dock = "Fill"; $g.ReadOnly = $true; $g.AllowUserToAddRows = $false; $g.AllowUserToDeleteRows = $false
+    $g.RowHeadersVisible = $false; $g.SelectionMode = "FullRowSelect"; $g.AutoSizeColumnsMode = "Fill"
+    $g.BackgroundColor = [System.Drawing.Color]::White
+    foreach ($c in @(@("Origine", 22), @("Autorité", 40), @("Organisation", 26), @("Pays", 6), @("Valable jusqu'au", 18))) {
+        $i = $g.Columns.Add($c[0], $c[0]); $g.Columns[$i].FillWeight = $c[1] }
+    $n = @{}
+    foreach ($l in $r.lignes) {
+        $p = $l -split "`t"
+        if ($p.Count -ge 6 -and $p[0] -eq "AUT") {
+            $origine = switch ($p[1]) { "Liste officielle C2PA" { "Liste officielle C2PA" } "Votre autorite maison" { "Votre autorité maison" } default { "Autorité importée" } }
+            $i = $g.Rows.Add($origine, $p[2], $p[3], $p[4], $p[5])
+            $n[$origine] = 1 + [int]$n[$origine]
+            if ($origine -ne "Liste officielle C2PA") { $g.Rows[$i].DefaultCellStyle.BackColor = [System.Drawing.Color]::FromArgb(220, 245, 220) }
+            if ($p[5] -like "*EXPIRE*") { $g.Rows[$i].DefaultCellStyle.ForeColor = [System.Drawing.Color]::Firebrick }
+        }
+    }
+    $info.Text = "Liste officielle C2PA : $([int]$n['Liste officielle C2PA'])  |  votre autorité maison : $([int]$n['Votre autorité maison'])  |  importées : $([int]$n['Autorité importée'])`r`n" +
+        "Une signature est « reconnue » si son certificat a été délivré par l'une de ces autorités (en vert : reconnues par ce kit seulement)."
+    if (-not $r.ok) { $info.Text = ($r.lignes -join " ") }
+    $fermer = New-Object System.Windows.Forms.Button; $fermer.Text = "Fermer"; $fermer.Dock = "Bottom"; $fermer.Height = 32
+    $fermer.DialogResult = "Cancel"; $v.CancelButton = $fermer
+    $v.Controls.AddRange(@($g, $info, $fermer))
+    [void]$v.ShowDialog($parent)
+}
+
+function Gerer-Signature {
+    if (-not (Test-Path $Python)) {
+        [System.Windows.Forms.MessageBox]::Show("Le kit n'est pas préparé.", "Signature C2PA") | Out-Null; return }
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = "Signature C2PA - certificat"; $d.FormBorderStyle = "FixedDialog"; $d.StartPosition = "CenterParent"
+    $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.Font = $form.Font; $d.ClientSize = Taille 700 470
+
+    $etat = New-Object System.Windows.Forms.Label
+    $etat.Location = Point 15 12; $etat.Size = Taille 670 40; $etat.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+    $d.Controls.Add($etat)
+    $majEtat = { $r = Lancer-Certif @("etat") ""; if ($r.etat) {
+        $etat.Text = "Actuellement : $($r.etat.texte)`r`nListe officielle : $($r.etat.officielle) autorités | autorités importées : $($r.etat.importees)"
+        $etat.ForeColor = if ($r.etat.mode -eq "test") { [System.Drawing.Color]::DarkOrange } else { [System.Drawing.Color]::DarkGreen } } }
+    & $majEtat
+
+    $y = 65
+    $ajouter = {
+        param($texte, $aide, $action)
+        $b = New-Object System.Windows.Forms.Button; $b.Text = $texte; $b.Location = Point 15 $y; $b.Size = Taille 300 50
+        $l = New-Object System.Windows.Forms.Label; $l.Text = $aide; $l.Location = Point 325 ($y + 2); $l.Size = Taille 360 52
+        $l.ForeColor = [System.Drawing.Color]::DimGray
+        $b.Add_Click($action); $d.Controls.AddRange(@($b, $l))
+        Set-Variable -Name y -Value ($y + 60) -Scope 1
+    }
+
+    & $ajouter "Créer / renouveler mon autorité maison..." `
+        "Crée votre autorité et votre certificat de signature. Vos fichiers seront « reconnus par ce kit ». Si l'autorité existe déjà, elle est gardée." {
+        $v = Demander "Autorité maison" @(@("Votre nom", $tAuteur.Text), @("Organisation (facultatif)", "")) $false
+        if ($v -and $v[0].Trim()) {
+            Action-Certif @("creer", "--nom", (Citer $v[0]), "--organisation", (Citer $v[1])) "" "Autorité maison" | Out-Null; & $majEtat }
+    }
+    & $ajouter "Charger un certificat (.p12, .pfx, .pem)..." `
+        "Certificat obtenu auprès d'une autorité (SSL.com, DigiCert...) ou d'une autre personne. Un essai de signature est fait avant de l'activer." {
+        $o = New-Object System.Windows.Forms.OpenFileDialog
+        $o.Title = "Choisir le certificat"
+        $o.Filter = "Certificats|*.p12;*.pfx;*.pem;*.crt;*.cer|Tous les fichiers|*.*"
+        if ($o.ShowDialog() -ne "OK") { return }
+        $ext = [System.IO.Path]::GetExtension($o.FileName).ToLower()
+        if ($ext -in ".p12", ".pfx") {
+            $mdp = Demander "Mot de passe du certificat" @(,@("Mot de passe", "")) $true
+            if ($null -eq $mdp) { return }
+            Action-Certif @("charger", "--fichier", (Citer $o.FileName)) $mdp[0] "Charger un certificat" | Out-Null
+        } else {
+            $k = New-Object System.Windows.Forms.OpenFileDialog
+            $k.Title = "Choisir la clé privée correspondante (.pem, .key)"
+            $k.Filter = "Clé privée|*.pem;*.key|Tous les fichiers|*.*"
+            if ($k.ShowDialog() -ne "OK") { return }
+            Action-Certif @("charger", "--cert", (Citer $o.FileName), "--cle", (Citer $k.FileName)) "" "Charger un certificat" | Out-Null
+        }
+        & $majEtat
+    }
+    & $ajouter "Signer sans mon nom" `
+        "Signe avec un certificat anonyme : la signature prouve que le fichier n'a pas été modifié, mais pas qui l'a signé. Votre autorité maison est conservée." {
+        Action-Certif @("test") "" "Signer sans mon nom" | Out-Null; & $majEtat
+    }
+    & $ajouter "Importer une autorité de confiance..." `
+        "Ajoute l'autorité d'une autre personne : les fichiers qu'elle a signés deviennent « reconnus » dans ce kit." {
+        $o = New-Object System.Windows.Forms.OpenFileDialog
+        $o.Title = "Choisir le certificat d'autorité à reconnaître"
+        $o.Filter = "Certificat d'autorité|*.pem;*.crt;*.cer|Tous les fichiers|*.*"
+        if ($o.ShowDialog() -eq "OK") { Action-Certif @("importer", "--fichier", (Citer $o.FileName)) "" "Importer une autorité" | Out-Null; & $majEtat }
+    }
+    & $ajouter "Exporter mon autorité (à partager)..." `
+        "Enregistre le certificat PUBLIC de votre autorité (sans clé privée) pour que d'autres kits reconnaissent vos signatures." {
+        $s = New-Object System.Windows.Forms.SaveFileDialog
+        $s.Title = "Enregistrer mon autorité"; $s.FileName = "autorite_maison.pem"; $s.Filter = "Certificat PEM|*.pem"
+        if ($s.ShowDialog() -eq "OK") { Action-Certif @("exporter", "--fichier", (Citer $s.FileName)) "" "Exporter mon autorité" | Out-Null }
+    }
+    & $ajouter "Mettre à jour la liste officielle C2PA" `
+        "Télécharge la liste des autorités reconnues par la C2PA (Internet requis). Sert à reconnaître les signatures d'Adobe, Google, Samsung, etc." {
+        Action-Certif @("liste") "" "Liste officielle C2PA" | Out-Null; & $majEtat
+    }
+    & $ajouter "Voir les autorités reconnues..." `
+        "Affiche toutes les autorités dont les signatures sont « reconnues » : liste officielle C2PA (Adobe, Google, Samsung...), votre autorité, les autorités importées." {
+        Afficher-Autorites $d
+    }
+
+    $note = New-Object System.Windows.Forms.Label
+    $note.Text = "Les clés privées sont dans le dossier « certificats » du kit : ne partagez jamais ce dossier, seulement l'autorité exportée."
+    $note.ForeColor = [System.Drawing.Color]::Firebrick; $note.Location = Point 15 ($y + 2); $note.Size = Taille 560 36
+    $fermer = New-Object System.Windows.Forms.Button; $fermer.Text = "Fermer"; $fermer.Location = Point 595 ($y + 4); $fermer.Size = Taille 90 30
+    $fermer.DialogResult = "Cancel"; $d.CancelButton = $fermer
+    $d.Controls.AddRange(@($note, $fermer))
+    $d.ClientSize = Taille 700 ($y + 50)
+    [void]$d.ShowDialog($form)
+    Maj-Signature
+}
+
+# ---------- Événements ----------
+$bSig.Add_Click({ Gerer-Signature })
+$zone.Add_DragEnter({ param($s, $e)
+    if ($e.Data.GetDataPresent([System.Windows.Forms.DataFormats]::FileDrop)) { $e.Effect = "Copy" } else { $e.Effect = "None" } })
+$zone.Add_DragDrop({ param($s, $e) Traiter ($e.Data.GetData([System.Windows.Forms.DataFormats]::FileDrop)) })
+$bChoisir.Add_Click({
+    $d = New-Object System.Windows.Forms.OpenFileDialog
+    $d.Multiselect = $true
+    $d.Filter = "Médias|*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.wav;*.mp3;*.m4a|Tous les fichiers|*.*"
+    if ($d.ShowDialog() -eq "OK") { Traiter $d.FileNames } })
+$bOuvrir.Add_Click({ if ($global:DernierDossier) { Start-Process explorer.exe $global:DernierDossier } })
+$bVider.Add_Click({ $grille.Rows.Clear() })
+$grille.Add_CellDoubleClick({ param($s, $e)
+    if ($e.RowIndex -ge 0) {
+        [System.Windows.Forms.MessageBox]::Show($grille.Rows[$e.RowIndex].Tag, "Détail de la vérification") | Out-Null } })
+$form.Add_FormClosing({ Sauver-Reglages })
+
+# Fichiers glissés directement sur MARQUAGE.bat
+$depart = @($args)
+if ($depart.Count -gt 0) { $form.Add_Shown({ Traiter $depart }) }
+
+Maj-Signature
+Ecrire "Prêt. Glissez des fichiers dans la zone bleue."
+[void]$form.ShowDialog()

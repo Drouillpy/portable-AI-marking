@@ -1,0 +1,20 @@
+# Telecharges par 1_PREPARER_LA_CLE.bat (trop lourds pour git)
+python/
+outils/
+_telechargements/
+
+# Certificats et CLES PRIVEES : ne jamais publier
+certificats/
+*.p12
+*.pfx
+*.key
+
+# Reglages personnels (nom de l'auteur, identifiant)
+app/reglages.json
+
+# Divers
+__pycache__/
+*.pyc
+app/_capture_tmp.ps1
+*_marque.*
+*_marque_*.*
