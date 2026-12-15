@@ -2,7 +2,7 @@
 
 A portable kit that **checks, then marks** images, videos and sounds made with AI, without installing anything on the PC. Everything stays in the kit's folder (a USB stick works).
 
-The window is in **English by default**. The **Français** button switches it to French, and the choice is remembered. French documentation: [LISEZMOI.txt](LISEZMOI.txt).
+The window is in **English by default**. The **Français** button switches it to French, and the choice is remembered.
 
 ## What the kit does
 
