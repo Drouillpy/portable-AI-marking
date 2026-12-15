@@ -84,3 +84,11 @@ app/                            kit scripts (window, engine, certificates, langu
 certificats/                    certificates, private keys, trust lists (PROTECT)
 python/  outils/                created by the setup
 ```
+
+## License
+
+Copyright (C) 2026 Drouillpy
+
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License version 3** ([LICENSE](LICENSE)). It is distributed WITHOUT ANY WARRANTY.
+
+The tools downloaded by the setup (Python, Pillow, cryptography, PyTorch, TrustMark, ExifTool, c2patool) keep their own licenses.

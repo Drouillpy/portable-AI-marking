@@ -154,3 +154,12 @@ Contenu du dossier
   certificats\                    certificats, cles privees et listes de
                                   confiance (A PROTEGER)
   python\  outils\                crees par la preparation
+
+Licence
+-------
+Copyright (C) 2026 Drouillpy
+Ce programme est un logiciel libre, sous licence GNU GPL version 3 (fichier
+LICENSE) : vous pouvez le redistribuer et le modifier, a condition que
+toute version distribuee reste sous GPL-3.0 avec son code source. Il est
+fourni SANS AUCUNE GARANTIE. Les outils telecharges par la preparation
+(Python, PyTorch, TrustMark, ExifTool, c2patool...) gardent leur licence.
