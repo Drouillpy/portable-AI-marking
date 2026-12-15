@@ -15,7 +15,7 @@ $Reglage = Join-Path $App "reglages.json"
 $global:DernierDossier = $null
 
 # ---------- Réglages mémorisés ----------
-$cfg = @{ hybride = $false; id = "FD-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en" }
+$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en" }
 if (Test-Path $Reglage) {
     try { $j = Get-Content $Reglage -Raw -Encoding UTF8 | ConvertFrom-Json
           foreach ($k in @("hybride","id","outil","auteur","verifier","langue")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}

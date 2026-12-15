@@ -22,7 +22,7 @@ authority or loaded certificate, see certificats.py); the check tells whether
 the signer is recognized (official C2PA list or home authority).
 
 Usage :
-  python marquer_ia.py file1.png file2.mp4 [--hybride] [--id FD-IA]
+  python marquer_ia.py file1.png file2.mp4 [--hybride] [--id XX-IA]
                        [--outil ComfyUI] [--auteur "Name"] [--dossier OUTPUT]
                        [--verifier-seulement]
 
@@ -446,7 +446,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("fichiers", nargs="+")
     p.add_argument("--hybride", action="store_true")
-    p.add_argument("--id", default="FD-IA")
+    p.add_argument("--id", default="XX-IA")
     p.add_argument("--outil", default="ComfyUI")
     p.add_argument("--auteur", default="")
     p.add_argument("--dossier", default="")
