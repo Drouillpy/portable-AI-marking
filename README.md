@@ -1,4 +1,4 @@
-# Portable AI marking kit (Windows 10 / 11)
+# Portable AI marking kit v4 (Windows 10 / 11)
 
 A portable kit that **checks, then marks** images, videos and sounds made with AI, without installing anything on the PC. Everything stays in the kit's folder (a USB stick works).
 
@@ -60,6 +60,31 @@ The **Manage signature...** button offers:
 
 **What "recognized" means**: a home authority is recognized only by kits that imported it. contentcredentials.org/verify and social networks will still show an unknown signer. Only an authority from the official C2PA trust list is recognized everywhere, and it issues certificates only to software that passed the C2PA conformance program.
 
+## Timestamping (v4)
+
+A timestamp proves that **this exact file existed at a given date**, with a time certified by a third party (the PC clock is worth nothing as proof). It is optional and never blocking: without Internet, marking is done anyway and the log says so clearly.
+
+- **Timestamp (Internet required)** box: when marking, the kit
+  1. timestamps the C2PA signature (the check then shows the certified time);
+  2. computes the SHA-256 of the final marked file and sends **only this fingerprint** to a timestamping service. The answer is saved next to the file: `name_marked.ext.tsr` (standard RFC 3161 token) and `name_marked.ext.horodatage.txt` (readable summary and the command to check it).
+- **Timestamp a project folder...** (or drop a folder): creates `FolderName_YYYY-MM-DD_HHMM.zip` next to the folder, which is not modified, then timestamps the zip. Keep this zip untouched: any change voids the proof. It is the dated creation folder (sources, versions, prompts, decision log) that shows the author's process, not only the final file.
+- **Check a file...**: checks the marks and the `.tsr` token if present. A file modified after timestamping shows "The file no longer matches the token".
+
+Services: `http://timestamp.digicert.com` by default, `https://freetsa.org/tsr` as a fallback. They can be changed in `app/reglages.json` (`tsa` key).
+
+To check a token without the kit (OpenSSL and the service's root certificate):
+
+```
+openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile cacert.pem
+```
+
+### Legal value (to be taken with caution)
+
+- A simple timestamp (DigiCert, FreeTSA) is admissible as evidence (eIDAS regulation, article 41), but its weight is assessed by the judge.
+- A qualified timestamp (qualified eIDAS trust service provider, ANSSI list in France) is stronger. It is paid and not included.
+- A timestamp proves that a file existed at a date, **not** who its author is, nor that it is original.
+- Alternative in France: the e-Soleau envelope (INPI) to deposit a creation folder.
+
 ## Security
 
 - Private keys are stored **unencrypted** in the `certificats` folder. Anyone who copies them can sign in your name: do not lend the USB stick and never share this folder. To share, use only **Export my authority**.
@@ -80,7 +105,7 @@ The **Manage signature...** button offers:
 MARQUAGE.bat                    opens the check / marking window
 1_PREPARER_LA_CLE.bat           full setup
 1b_PREPARER_VERSION_LEGERE.bat  setup without watermark
-app/                            kit scripts (window, engine, certificates, languages)
+app/                            kit scripts (window, engine, certificates, timestamping, languages)
 certificats/                    certificates, private keys, trust lists (PROTECT)
 python/  outils/                created by the setup
 ```

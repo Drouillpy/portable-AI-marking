@@ -1,4 +1,4 @@
-﻿# marquage.ps1 (v3) - Drag-and-drop window: check, then AI marking, with the choice of the
+﻿# marquage.ps1 (v4) - Drag-and-drop window: check, then AI marking, with the choice of the
 # C2PA signing certificate. English by default, French with the language button.
 # Interface glisser-déposer : vérification puis marquage IA. Anglais par défaut, bouton Français.
 Add-Type -AssemblyName System.Windows.Forms
@@ -15,10 +15,11 @@ $Reglage = Join-Path $App "reglages.json"
 $global:DernierDossier = $null
 
 # ---------- Réglages mémorisés ----------
-$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en" }
+$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en"; horodater = $false
+         tsa = @("http://timestamp.digicert.com", "https://freetsa.org/tsr") }
 if (Test-Path $Reglage) {
     try { $j = Get-Content $Reglage -Raw -Encoding UTF8 | ConvertFrom-Json
-          foreach ($k in @("hybride","id","outil","auteur","verifier","langue")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
+          foreach ($k in @("hybride","id","outil","auteur","verifier","langue","horodater","tsa")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
 }
 $global:Langue = if ($cfg.langue -eq "fr") { "fr" } else { "en" }
 
@@ -31,10 +32,10 @@ function Taille($w, $h) { New-Object System.Drawing.Size($w, $h) }
 
 # ---------- Fenêtre ----------
 $form = New-Object System.Windows.Forms.Form
-$form.Size = Taille 920 870
+$form.Size = Taille 920 910
 $form.StartPosition = "CenterScreen"
 $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$form.MinimumSize = Taille 820 780
+$form.MinimumSize = Taille 820 820
 
 $zone = New-Object System.Windows.Forms.Label
 $zone.TextAlign = "MiddleCenter"
@@ -120,14 +121,23 @@ $bLangue.Location = Point 760 343; $bLangue.Size = Taille 130 30; $bLangue.Ancho
 $bLangue.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
 $form.Controls.AddRange(@($bChoisir, $bOuvrir, $bVider, $bLangue))
 
+# Horodatage (v4) : case mémorisée, dossier de projet, vérification d'un fichier
+$chkHorodater = New-Object System.Windows.Forms.CheckBox
+$chkHorodater.Location = Point 18 386; $chkHorodater.AutoSize = $true; $chkHorodater.Checked = [bool]$cfg.horodater
+$bDossier = New-Object System.Windows.Forms.Button
+$bDossier.Location = Point 300 381; $bDossier.Size = Taille 270 30
+$bVerifierFichier = New-Object System.Windows.Forms.Button
+$bVerifierFichier.Location = Point 580 381; $bVerifierFichier.Size = Taille 200 30
+$form.Controls.AddRange(@($chkHorodater, $bDossier, $bVerifierFichier))
+
 # ---------- Tableau de vérification ----------
 $titreGrille = New-Object System.Windows.Forms.Label
 $titreGrille.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
-$titreGrille.Location = Point 15 383; $titreGrille.AutoSize = $true
+$titreGrille.Location = Point 15 423; $titreGrille.AutoSize = $true
 $form.Controls.Add($titreGrille)
 
 $grille = New-Object System.Windows.Forms.DataGridView
-$grille.Location = Point 15 405
+$grille.Location = Point 15 445
 $grille.Size = Taille 875 235
 $grille.Anchor = "Top,Bottom,Left,Right"
 $grille.ReadOnly = $true
@@ -142,7 +152,7 @@ $grille.AutoSizeColumnsMode = "Fill"
 $grille.DefaultCellStyle.WrapMode = "True"
 $grille.AutoSizeRowsMode = "AllCells"
 $grille.ColumnHeadersDefaultCellStyle.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
-foreach ($c in @(@("c1", 18), @("c2", 20), @("c3", 18), @("c4", 20), @("c5", 24))) {
+foreach ($c in @(@("c1", 16), @("c2", 18), @("c3", 15), @("c4", 16), @("c5", 19), @("c6", 16))) {
     $i = $grille.Columns.Add($c[0], $c[0]); $grille.Columns[$i].FillWeight = $c[1]
     $grille.Columns[$i].SortMode = "NotSortable"
 }
@@ -153,14 +163,14 @@ $journal = New-Object System.Windows.Forms.TextBox
 $journal.Multiline = $true; $journal.ReadOnly = $true; $journal.ScrollBars = "Vertical"
 $journal.Font = New-Object System.Drawing.Font("Consolas", 9)
 $journal.BackColor = [System.Drawing.Color]::White
-$journal.Location = Point 15 650
+$journal.Location = Point 15 690
 $journal.Size = Taille 875 135
 $journal.Anchor = "Bottom,Left,Right"
 $form.Controls.Add($journal)
 
 $info = New-Object System.Windows.Forms.Label
 $info.ForeColor = [System.Drawing.Color]::DimGray
-$info.Location = Point 15 790; $info.Size = Taille 875 36
+$info.Location = Point 15 830; $info.Size = Taille 875 36
 $info.Anchor = "Bottom,Left,Right"
 $form.Controls.Add($info)
 
@@ -169,7 +179,10 @@ function Texte-Zone { L "Glissez ici vos images, vidéos ou sons`r`n1. vérifica
                         "Drop your images, videos or sounds here`r`n1. check   2. marking if there is none   3. final check" }
 
 function Appliquer-Langue {
-    $form.Text        = L "Marquage IA v3 - vérification, marquage et signature" "AI Marking v3 - check, marking and signature"
+    $form.Text        = L "Marquage IA v4 - vérification, marquage, signature et horodatage" "AI Marking v4 - check, marking, signature and timestamp"
+    $chkHorodater.Text = L "Horodater (Internet requis)" "Timestamp (Internet required)"
+    $bDossier.Text    = L "Horodater un dossier de projet..." "Timestamp a project folder..."
+    $bVerifierFichier.Text = L "Vérifier un fichier..." "Check a file..."
     $zone.Text        = Texte-Zone
     $grpMode.Text     = L "Mode" "Mode"
     $rMarquer.Text    = L "Vérifier puis marquer" "Check, then mark"
@@ -188,8 +201,8 @@ function Appliquer-Langue {
     $bLangue.Text     = L "English" "Français"
     $titreGrille.Text = L "Vérification des marquages (double-clic sur une ligne pour le détail)" "Mark check (double-click a row for details)"
     $entetes = @((L "Fichier" "File"), (L "Résultat" "Result"), (L "Filigrane TrustMark" "TrustMark watermark"),
-                 (L "IPTC (IA déclarée)" "IPTC (declared AI)"), (L "Signature C2PA" "C2PA signature"))
-    for ($i = 0; $i -lt 5; $i++) { $grille.Columns[$i].HeaderText = $entetes[$i] }
+                 (L "IPTC (IA déclarée)" "IPTC (declared AI)"), (L "Signature C2PA" "C2PA signature"), (L "Horodatage" "Timestamp"))
+    for ($i = 0; $i -lt 6; $i++) { $grille.Columns[$i].HeaderText = $entetes[$i] }
     $info.Text = L ("Un fichier déjà marqué n'est jamais modifié : son marquage ne peut être ni remplacé ni retiré. " +
                     "Les originaux restent intacts : une copie « _marque » est créée à côté. Marquez après l'export final.") `
                    ("An already marked file is never modified: its mark can be neither replaced nor removed. " +
@@ -200,7 +213,7 @@ function Ecrire($t) { $journal.AppendText($t + "`r`n"); [System.Windows.Forms.Ap
 
 function Sauver-Reglages {
     @{ hybride = $rHyb.Checked; id = $tId.Text; outil = $tOutil.Text; auteur = $tAuteur.Text
-       verifier = $rVerifier.Checked; langue = $global:Langue } |
+       verifier = $rVerifier.Checked; langue = $global:Langue; horodater = $chkHorodater.Checked; tsa = @($cfg.tsa) } |
         ConvertTo-Json | Set-Content $Reglage -Encoding UTF8
 }
 
@@ -220,6 +233,7 @@ function Case($couche) {
     switch ($couche.etat) {
         "present" { return "✔ " + $couche.texte }
         "absent"  { return "✘ " + $couche.texte }
+        "altere"  { return "⚠ " + $couche.texte }
         "na"      { return "– " + $couche.texte }
         default   { return "? " + $couche.texte }
     }
@@ -231,6 +245,8 @@ function Statut($code) {
         "incomplet"   { return @((L "⚠ MARQUAGE INCOMPLET" "⚠ INCOMPLETE MARKING"),  (Couleur 255 243 205)) }
         "deja_marque" { return @((L "⛔ DÉJÀ MARQUÉ : refusé" "⛔ ALREADY MARKED: refused"), (Couleur 255 228 200)) }
         "non_marque"  { return @((L "○ AUCUN MARQUAGE" "○ NO MARK"),               (Couleur 240 240 240)) }
+        "dossier_horodate"     { return @((L "🕒 DOSSIER HORODATÉ" "🕒 FOLDER TIMESTAMPED"), (Couleur 215 230 250)) }
+        "dossier_non_horodate" { return @((L "⚠ ZIP CRÉÉ, NON HORODATÉ" "⚠ ZIP CREATED, NOT TIMESTAMPED"), (Couleur 255 243 205)) }
         "erreur"      { return @((L "✘ ERREUR" "✘ ERROR"),                         (Couleur 255 215 215)) }
         default       { return @($code, [System.Drawing.Color]::White) }
     }
@@ -240,8 +256,8 @@ function Ajouter-Ligne($r) {
     $s = Statut $r.statut
     $resultat = $s[0] + "`r`n" + $r.action
     $v = $r.verif
-    if ($v) { $i = $grille.Rows.Add($r.fichier, $resultat, (Case $v.trustmark), (Case $v.iptc), (Case $v.c2pa)) }
-    else    { $i = $grille.Rows.Add($r.fichier, $resultat, "", "", "") }
+    if ($v) { $i = $grille.Rows.Add($r.fichier, $resultat, (Case $v.trustmark), (Case $v.iptc), (Case $v.c2pa), (Case $v.horodatage)) }
+    else    { $i = $grille.Rows.Add($r.fichier, $resultat, "", "", "", "") }
     $grille.Rows[$i].DefaultCellStyle.BackColor = $s[1]
     $grille.Rows[$i].DefaultCellStyle.SelectionBackColor = $s[1]
     $grille.Rows[$i].DefaultCellStyle.SelectionForeColor = [System.Drawing.Color]::Black
@@ -257,20 +273,24 @@ function Kit-Non-Prepare {
         (L "Marquage IA" "AI Marking")) | Out-Null
 }
 
-function Traiter($fichiers) {
+function Traiter($fichiers, $verifSeule) {
     if (-not (Test-Path $Python)) { Kit-Non-Prepare; return }
-    $fichiers = @($fichiers | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
-    if ($fichiers.Count -eq 0) { Ecrire (L "Aucun fichier valide (les dossiers ne sont pas pris en charge)." "No valid file (folders are not supported)."); return }
+    # fichiers, et dossiers de projet (zippés puis horodatés)
+    $fichiers = @($fichiers | Where-Object { Test-Path -LiteralPath $_ })
+    if ($fichiers.Count -eq 0) { Ecrire (L "Aucun fichier ou dossier valide." "No valid file or folder."); return }
     Sauver-Reglages
     $zone.Text = if ($rVerifier.Checked) { L "Vérification en cours..." "Checking..." } else { L "Vérification et marquage en cours..." "Checking and marking..." }
     $zone.AllowDrop = $false; $bChoisir.Enabled = $false; $grpMode.Enabled = $false; $bSig.Enabled = $false; $bLangue.Enabled = $false
+    $bDossier.Enabled = $false; $bVerifierFichier.Enabled = $false; $chkHorodater.Enabled = $false
     $form.Cursor = "WaitCursor"
     Ecrire ("-" * 70); Ecrire (L "$($fichiers.Count) fichier(s) - chargement des outils..." "$($fichiers.Count) file(s) - loading the tools...")
 
     $arg = @("-u", (Citer $Script))
     $arg += $fichiers | ForEach-Object { Citer $_ }
     if ($rHyb.Checked) { $arg += "--hybride" }
-    if ($rVerifier.Checked) { $arg += "--verifier-seulement" }
+    if ($rVerifier.Checked -or $verifSeule) { $arg += "--verifier-seulement" }
+    if ($chkHorodater.Checked -and -not ($rVerifier.Checked -or $verifSeule)) { $arg += "--horodater" }
+    $arg += @("--tsa", (Citer (@($cfg.tsa) -join ";")))
     $arg += @("--id", (Citer $tId.Text), "--outil", (Citer $tOutil.Text), "--auteur", (Citer $tAuteur.Text))
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -295,6 +315,7 @@ function Traiter($fichiers) {
     $bOuvrir.Enabled = $true
     $zone.Text = Texte-Zone
     $zone.AllowDrop = $true; $bChoisir.Enabled = $true; $grpMode.Enabled = $true; $bSig.Enabled = $true; $bLangue.Enabled = $true
+    $bDossier.Enabled = $true; $bVerifierFichier.Enabled = $true; $chkHorodater.Enabled = $true
     $form.Cursor = "Default"
 }
 
@@ -531,6 +552,17 @@ $bChoisir.Add_Click({
     if ($d.ShowDialog() -eq "OK") { Traiter $d.FileNames } })
 $bOuvrir.Add_Click({ if ($global:DernierDossier) { Start-Process explorer.exe $global:DernierDossier } })
 $bVider.Add_Click({ $grille.Rows.Clear() })
+$bDossier.Add_Click({
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = L "Choisissez le dossier de projet à horodater (il ne sera pas modifié : un zip daté est créé à côté)." `
+                       "Choose the project folder to timestamp (it is not modified: a dated zip is created next to it)."
+    if ($d.ShowDialog() -eq "OK") { Traiter @($d.SelectedPath) } })
+$bVerifierFichier.Add_Click({
+    $d = New-Object System.Windows.Forms.OpenFileDialog
+    $d.Multiselect = $true
+    $d.Title = L "Fichier(s) à vérifier (marquages et jeton d'horodatage)" "File(s) to check (marks and timestamp token)"
+    $d.Filter = L "Tous les fichiers|*.*" "All files|*.*"
+    if ($d.ShowDialog() -eq "OK") { Traiter $d.FileNames $true } })
 $grille.Add_CellDoubleClick({ param($s, $e)
     if ($e.RowIndex -ge 0) {
         [System.Windows.Forms.MessageBox]::Show($grille.Rows[$e.RowIndex].Tag, (L "Détail de la vérification" "Check details")) | Out-Null } })

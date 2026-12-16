@@ -1,5 +1,5 @@
 """
-marquer_ia.py (portable kit v3) - Check, then mark AI content locally
+marquer_ia.py (portable kit v4) - Check, then mark AI content locally
 (verification puis marquage local des contenus IA).
 
 Messages are in English or French (see langue.py).
@@ -21,10 +21,16 @@ The C2PA signature uses the certificate chosen in the kit (anonymous, home
 authority or loaded certificate, see certificats.py); the check tells whether
 the signer is recognized (official C2PA list or home authority).
 
+v4 - timestamping (optional, never blocking, see horodatage.py):
+  --horodater : the C2PA signature is timestamped (ta_url) and an RFC 3161
+  token "name_marked.ext.tsr" is saved next to the final file. A folder
+  given instead of a file is zipped (NameOfFolder_YYYY-MM-DD_HHMM.zip) and
+  the zip is timestamped. The check also controls the .tsr token if present.
+
 Usage :
-  python marquer_ia.py file1.png file2.mp4 [--hybride] [--id XX-IA]
+  python marquer_ia.py file1.png file2.mp4 FOLDER [--hybride] [--id XX-IA]
                        [--outil ComfyUI] [--auteur "Name"] [--dossier OUTPUT]
-                       [--verifier-seulement]
+                       [--verifier-seulement] [--horodater] [--tsa URL1;URL2]
 
 Each result is also emitted as a "@@{json}" line read by the window.
 """
@@ -40,6 +46,7 @@ from pathlib import Path
 # Le Python portable n'ajoute pas le dossier du script aux imports
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import certificats  # noqa: E402
+import horodatage  # noqa: E402
 from langue import T  # noqa: E402
 
 IPTC = "http://cv.iptc.org/newscodes/digitalsourcetype/"
@@ -285,12 +292,26 @@ def verifier_c2pa(fichier):
         "signataire": signataire, "generateur": generateur, "agent": agents[0] if agents else "",
         "confiance": confiance,
         "source": libelle_iptc(sources[0]) if sources else "",
+        # heure certifiee par un service d'horodatage (vide si la signature n'est pas horodatee)
+        "horodatage": info_sig.get("time", "") or "",
     }
 
 
-def poser_c2pa(entree, sortie, source_type, outil):
+def _signer_c2pa(entree, sortie, manifeste):
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump(manifeste, f)
+        chemin = f.name
+    try:
+        return c2patool(entree, "-m", chemin, "-o", sortie, "-f")
+    finally:
+        Path(chemin).unlink(missing_ok=True)
+
+
+def poser_c2pa(entree, sortie, source_type, outil, tsa=None):
+    """Signe en C2PA. Avec tsa (liste d'URL), la signature est horodatee ;
+    si aucun service ne repond, on signe sans horodatage (jamais bloquant)."""
     manifeste = {
-        "claim_generator": "Marquage IA portable v3",
+        "claim_generator": "Marquage IA portable v4",
         "assertions": [{
             "label": "c2pa.actions",
             "data": {"actions": [{
@@ -301,16 +322,22 @@ def poser_c2pa(entree, sortie, source_type, outil):
         }],
     }
     manifeste.update(certificats.options_signature())  # certificat maison ou charge
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-        json.dump(manifeste, f)
-        chemin = f.name
-    try:
-        r = c2patool(entree, "-m", chemin, "-o", sortie, "-f")
-    finally:
-        Path(chemin).unlink(missing_ok=True)
+    manifeste.pop("ta_url", None)
+    info = certificats.lire_signature()
+    quoi = info.get("signataire", "") if "sign_cert" in manifeste else T("signataire anonyme", "anonymous signer")
+
+    r = None
+    for url in tsa or []:
+        r = _signer_c2pa(entree, sortie, dict(manifeste, ta_url=url))
+        if r.returncode == 0:
+            log(T(f"  Signature C2PA : posee et horodatee ({quoi}, {url})",
+                  f"  C2PA signature: added and timestamped ({quoi}, {url})"))
+            return True
+    if tsa:
+        log(T("  [info] C2PA signe sans horodatage (pas de connexion)",
+              "  [info] C2PA signed without timestamp (no connection)"))
+    r = _signer_c2pa(entree, sortie, manifeste)
     if r.returncode == 0:
-        info = certificats.lire_signature()
-        quoi = info.get("signataire", "") if "sign_cert" in manifeste else T("signataire anonyme", "anonymous signer")
         log(T(f"  Signature C2PA : posee ({quoi})", f"  C2PA signature: added ({quoi})"))
         return True
     log(T("  [ERREUR] C2PA : ", "  [ERROR] C2PA: ") + (r.stderr.strip() or r.stdout.strip())[-300:])
@@ -324,7 +351,12 @@ def verifier(fichier):
     v = {"trustmark": verifier_trustmark(fichier),
          "iptc": verifier_iptc(fichier),
          "c2pa": verifier_c2pa(fichier)}
-    v["marque"] = any(x["etat"] == "present" for x in v.values() if isinstance(x, dict))
+    # un jeton .tsr n'est pas un marquage : il n'entre pas dans la decision
+    v["marque"] = any(v[k]["etat"] == "present" for k in ("trustmark", "iptc", "c2pa"))
+    try:
+        v["horodatage"] = horodatage.verifier(fichier)
+    except Exception as e:
+        v["horodatage"] = {"etat": "erreur", "texte": illisible(e.__class__.__name__)}
     return v
 
 
@@ -341,6 +373,16 @@ def detail(v):
         if c["agent"] or c["source"]:
             lignes.append(T("      outil declare : ", "      declared tool: ") + (c["agent"] or "?")
                           + (T(f" | source : {c['source']}", f" | source: {c['source']}") if c["source"] else ""))
+        quand = T("aucun (heure du PC seulement)", "none (PC clock only)")
+        if c["horodatage"]:
+            try:
+                import datetime
+                quand = horodatage.date_texte(datetime.datetime.fromisoformat(c["horodatage"]))
+            except ValueError:
+                quand = c["horodatage"]
+        lignes.append(T("      horodatage C2PA : ", "      C2PA timestamp: ") + quand)
+    if "horodatage" in v:
+        lignes.append(T("  Jeton d'horodatage  : ", "  Timestamp token     : ") + v["horodatage"]["texte"])
     return lignes
 
 
@@ -356,7 +398,7 @@ def nom_libre(dossier, stem, suffix):
     return sortie
 
 
-def marquer(entree, dossier, source_type, identifiant, outil, auteur):
+def marquer(entree, dossier, source_type, identifiant, outil, auteur, tsa=None):
     """Pose les trois marquages sur une copie. Renvoie (sortie, couches attendues)."""
     dossier = dossier or entree.parent
     dossier.mkdir(parents=True, exist_ok=True)
@@ -369,7 +411,7 @@ def marquer(entree, dossier, source_type, identifiant, outil, auteur):
         else:
             shutil.copy2(entree, travail)
         attendu["iptc"] = poser_iptc(travail, source_type, auteur)
-        attendu["c2pa"] = poser_c2pa(travail, sortie, source_type, outil)
+        attendu["c2pa"] = poser_c2pa(travail, sortie, source_type, outil, tsa)
     return sortie, attendu
 
 
@@ -391,7 +433,11 @@ def controler(v, attendu, identifiant, source_type):
 
 
 def resume(v):
-    return {k: {"etat": v[k]["etat"], "texte": v[k]["texte"]} for k in ("trustmark", "iptc", "c2pa")}
+    r = {k: {"etat": v[k]["etat"], "texte": v[k]["texte"]}
+         for k in ("trustmark", "iptc", "c2pa", "horodatage") if k in v}
+    if v["c2pa"].get("validite") == "Invalid":
+        r["c2pa"]["etat"] = "altere"  # affichage seulement : le fichier reste "deja marque"
+    return r
 
 
 def traiter(chemin, a, source_type, identifiant, dossier):
@@ -420,7 +466,11 @@ def traiter(chemin, a, source_type, identifiant, dossier):
         return "non_marque"
 
     log(T("  [2] Aucun marquage trouve : marquage", "  [2] No mark found: marking"))
-    sortie, attendu = marquer(chemin, dossier, source_type, identifiant, a.outil, a.auteur)
+    tsa = horodatage.services(a.tsa) if a.horodater else None
+    sortie, attendu = marquer(chemin, dossier, source_type, identifiant, a.outil, a.auteur, tsa)
+    if tsa:
+        # jeton RFC 3161 sur le fichier FINAL (apres C2PA) : rien ne doit plus le modifier
+        horodatage.horodater(sortie, tsa)
 
     log(T(f"  [3] Verification du fichier marque : {sortie.name}", f"  [3] Checking the marked file: {sortie.name}"))
     apres = verifier(sortie)
@@ -441,6 +491,27 @@ def traiter(chemin, a, source_type, identifiant, dossier):
     return statut
 
 
+def traiter_dossier(chemin, a):
+    """Dossier de projet : zip date a cote du dossier (non modifie) + jeton RFC 3161 du zip."""
+    try:
+        zip_, nb, r = horodatage.horodater_dossier(chemin, horodatage.services(a.tsa))
+    except Exception as e:
+        log(T(f"  [ERREUR] {e}", f"  [ERROR] {e}"))
+        emettre({"fichier": chemin.name, "chemin": str(chemin), "statut": "erreur",
+                 "action": T("erreur", "error"), "verif": None, "detail": str(e)})
+        return "erreur"
+    statut = "dossier_horodate" if r["etat"] == "present" else "dossier_non_horodate"
+    action = T(f"{nb} fichiers -> {zip_.name}", f"{nb} files -> {zip_.name}")
+    detail_ = T(f"Dossier : {chemin}\nArchive : {zip_}\nJeton d'horodatage : {r['texte']}",
+                f"Folder: {chemin}\nArchive: {zip_}\nTimestamp token: {r['texte']}")
+    if r["etat"] == "present":
+        detail_ += T("\n\nGardez ce zip intact : la moindre modification annule la preuve.",
+                     "\n\nKeep this zip untouched: any change voids the proof.")
+    emettre({"fichier": chemin.name, "chemin": str(zip_), "statut": statut, "action": action,
+             "verif": {"horodatage": {"etat": r["etat"], "texte": r["texte"]}}, "detail": detail_})
+    return statut
+
+
 def main():
     sys.stderr = sys.stdout  # un seul flux, lu en direct par l'interface
     p = argparse.ArgumentParser()
@@ -451,6 +522,8 @@ def main():
     p.add_argument("--auteur", default="")
     p.add_argument("--dossier", default="")
     p.add_argument("--verifier-seulement", action="store_true")
+    p.add_argument("--horodater", action="store_true")
+    p.add_argument("--tsa", default="")
     a = p.parse_args()
 
     for outil in ("exiftool", "c2patool"):
@@ -471,10 +544,20 @@ def main():
         genre = T("creation hybride", "hybrid creation") if a.hybride else T("entierement genere", "fully generated")
         log(T(f"Mode : verification puis marquage | type : {genre} | identifiant : {identifiant}",
               f"Mode: check then mark | type: {genre} | identifier: {identifiant}"))
+        log(T("Horodatage : ", "Timestamping: ")
+            + (T("oui (Internet requis)", "yes (Internet required)") if a.horodater else T("non", "no")))
 
     compte = {}
     for f in a.fichiers:
         chemin = Path(f)
+        if chemin.is_dir():
+            statut = traiter_dossier(chemin, a)
+            compte[statut] = compte.get(statut, 0) + 1
+            continue
+        if chemin.name.lower().endswith((".tsr", ".horodatage.txt")):
+            log(T(f"\n[ignore] {chemin.name} : c'est une preuve d'horodatage ; deposez le fichier horodate lui-meme.",
+                  f"\n[skipped] {chemin.name}: this is a timestamp proof; drop the timestamped file itself."))
+            continue
         if not chemin.is_file():
             log(T(f"\n[ignore] {chemin.name} : ce n'est pas un fichier", f"\n[skipped] {chemin.name}: not a file"))
             continue
@@ -491,6 +574,8 @@ def main():
             "incomplet": T("marquage incomplet", "incomplete marking"),
             "deja_marque": T("deja marque(s), refuse(s)", "already marked, refused"),
             "non_marque": T("sans marquage", "without marks"),
+            "dossier_horodate": T("dossier(s) horodate(s)", "folder(s) timestamped"),
+            "dossier_non_horodate": T("dossier(s) zippe(s) sans horodatage", "folder(s) zipped without timestamp"),
             "erreur": T("en erreur", "with errors")}
     log(T("\nTermine : ", "\nDone: ")
         + (", ".join(f"{n} {noms[s]}" for s, n in compte.items()) or T("aucun fichier", "no file")))
