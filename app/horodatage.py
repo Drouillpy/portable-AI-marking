@@ -1,5 +1,5 @@
 r"""
-horodatage.py (kit portable v3) - Horodatage RFC 3161 / RFC 3161 timestamping
+horodatage.py (kit portable v4) - Horodatage RFC 3161 / RFC 3161 timestamping
 
 Prouve qu'un fichier precis existait a une date donnee, avec une heure
 certifiee par un tiers (service d'horodatage). Seule l'empreinte SHA-256 du
@@ -113,6 +113,41 @@ def horodater(chemin, liste_services=None):
     return {"etat": "absent", "texte": T("non horodate (pas de connexion)", "not timestamped (no connection)")}
 
 
+def _commande_openssl(nom, url):
+    """Lignes 'verifier avec OpenSSL' adaptees au service qui a signe le jeton."""
+    verif = f"openssl ts -verify -data \"{nom}\" -in \"{nom}.tsr\""
+    u = url.lower()
+    if "digicert" in u:
+        export = ("Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -like "
+                  "'CN=DigiCert Trusted Root G4,*' | ForEach-Object { '-----BEGIN CERTIFICATE-----'; "
+                  "[Convert]::ToBase64String($_.RawData,'InsertLineBreaks'); '-----END CERTIFICATE-----' } | "
+                  "Set-Content DigiCertTrustedRootG4.pem -Encoding ascii")
+        return T(
+            ["  - avec OpenSSL (fourni avec Git for Windows) et le certificat racine DigiCert",
+             "    Trusted Root G4, deja present dans Windows. 1) L'exporter (PowerShell) :",
+             f"    {export}",
+             "    2) Verifier :",
+             f"    {verif} -CAfile DigiCertTrustedRootG4.pem"],
+            ["  - with OpenSSL (shipped with Git for Windows) and the DigiCert Trusted Root G4",
+             "    root certificate, already in Windows. 1) Export it (PowerShell):",
+             f"    {export}",
+             "    2) Check:",
+             f"    {verif} -CAfile DigiCertTrustedRootG4.pem"])
+    if "freetsa" in u:
+        return T(
+            ["  - avec OpenSSL et les certificats de FreeTSA, a telecharger sur",
+             "    https://freetsa.org/files/cacert.pem et https://freetsa.org/files/tsa.crt :",
+             f"    {verif} -CAfile cacert.pem -untrusted tsa.crt"],
+            ["  - with OpenSSL and FreeTSA's certificates, to download from",
+             "    https://freetsa.org/files/cacert.pem and https://freetsa.org/files/tsa.crt:",
+             f"    {verif} -CAfile cacert.pem -untrusted tsa.crt"])
+    return T(
+        [f"  - avec OpenSSL et le certificat racine du service ({url}), en .pem :",
+         f"    {verif} -CAfile racine_du_service.pem"],
+        [f"  - with OpenSSL and the service's root certificate ({url}), as .pem:",
+         f"    {verif} -CAfile service_root.pem"])
+
+
 def ecrire_resume(chemin, txt, sha, date, url):
     nom = chemin.name
     lignes = T(
@@ -129,9 +164,7 @@ def ecrire_resume(chemin, txt, sha, date, url):
          "Il ne prouve pas qui est l'auteur, ni que l'oeuvre est originale.",
          "",
          "Verifier :",
-         "  - avec le kit : MARQUAGE.bat, bouton \"Verifier un fichier...\" ;",
-         "  - avec OpenSSL et le certificat racine du service (ex. cacert.pem de FreeTSA) :",
-         f"    openssl ts -verify -data \"{nom}\" -in \"{nom}.tsr\" -CAfile cacert.pem"],
+         "  - avec le kit : MARQUAGE.bat, bouton \"Verifier un fichier...\" ;"],
         ["TIMESTAMP PROOF (RFC 3161)",
          "",
          f"File         : {nom}",
@@ -145,9 +178,8 @@ def ecrire_resume(chemin, txt, sha, date, url):
          "It does not prove who the author is, nor that the work is original.",
          "",
          "Check:",
-         "  - with the kit: MARQUAGE.bat, \"Check a file...\" button;",
-         "  - with OpenSSL and the service's root certificate (e.g. FreeTSA's cacert.pem):",
-         f"    openssl ts -verify -data \"{nom}\" -in \"{nom}.tsr\" -CAfile cacert.pem"])
+         "  - with the kit: MARQUAGE.bat, \"Check a file...\" button;"])
+    lignes += _commande_openssl(nom, url)
     # write_text convertit deja "\n" en fin de ligne Windows
     txt.write_text("\n".join(lignes) + "\n", encoding="utf-8")
 

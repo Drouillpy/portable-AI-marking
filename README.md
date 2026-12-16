@@ -72,11 +72,20 @@ A timestamp proves that **this exact file existed at a given date**, with a time
 
 Services: `http://timestamp.digicert.com` by default, `https://freetsa.org/tsr` as a fallback. They can be changed in `app/reglages.json` (`tsa` key).
 
-To check a token without the kit (OpenSSL and the service's root certificate):
+To check a token without the kit, use OpenSSL (shipped with Git for Windows) and the root certificate of the service that signed it. The `.horodatage.txt` file gives the exact commands for that service.
 
-```
-openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile cacert.pem
-```
+- **DigiCert**: the root, DigiCert Trusted Root G4, is already in Windows. Export it, then check:
+
+  ```powershell
+  Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like 'CN=DigiCert Trusted Root G4,*' | ForEach-Object { '-----BEGIN CERTIFICATE-----'; [Convert]::ToBase64String($_.RawData,'InsertLineBreaks'); '-----END CERTIFICATE-----' } | Set-Content DigiCertTrustedRootG4.pem -Encoding ascii
+  openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile DigiCertTrustedRootG4.pem
+  ```
+
+- **FreeTSA**: download `https://freetsa.org/files/cacert.pem` and `https://freetsa.org/files/tsa.crt`, then:
+
+  ```
+  openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile cacert.pem -untrusted tsa.crt
+  ```
 
 ### Legal value (to be taken with caution)
 
