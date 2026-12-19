@@ -15,12 +15,12 @@ $Reglage = Join-Path $App "reglages.json"
 $global:DernierDossier = $null
 
 # ---------- Réglages mémorisés ----------
-$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en"; horodater = $false
+$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en"; sections = @("marquage"); horodater = $false
          nettoyer = $false; tdm = ""; licence = ""
          tsa = @("http://timestamp.digicert.com", "https://freetsa.org/tsr") }
 if (Test-Path $Reglage) {
     try { $j = Get-Content $Reglage -Raw -Encoding UTF8 | ConvertFrom-Json
-          foreach ($k in @("hybride","id","outil","auteur","verifier","langue","horodater","tsa","nettoyer","tdm","licence")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
+          foreach ($k in @("hybride","id","outil","auteur","verifier","langue","horodater","tsa","nettoyer","tdm","licence","sections")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
 }
 $global:Langue = if ($cfg.langue -eq "fr") { "fr" } else { "en" }
 
@@ -37,7 +37,7 @@ $form = New-Object System.Windows.Forms.Form
 $form.Size = Taille 920 ([Math]::Min(965, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height))
 $form.StartPosition = "CenterScreen"
 $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$form.MinimumSize = Taille 820 820
+$form.MinimumSize = Taille 900 760
 
 $zone = New-Object System.Windows.Forms.Label
 $zone.TextAlign = "MiddleCenter"
@@ -46,15 +46,16 @@ $zone.ForeColor = Couleur 43 87 151
 $zone.BackColor = Couleur 235 241 250
 $zone.BorderStyle = "FixedSingle"
 $zone.Location = Point 15 15
-$zone.Size = Taille 875 95
+$zone.Size = Taille 875 70
 $zone.Anchor = "Top,Left,Right"
 $zone.AllowDrop = $true
 $form.Controls.Add($zone)
 
 # Mode
 $grpMode = New-Object System.Windows.Forms.GroupBox
-$grpMode.Location = Point 15 118
-$grpMode.Size = Taille 430 55
+$grpMode.Location = Point 15 90
+$grpMode.Size = Taille 875 50
+$grpMode.Anchor = "Top,Left,Right"
 $rMarquer = New-Object System.Windows.Forms.RadioButton
 $rMarquer.Location = Point 12 22; $rMarquer.AutoSize = $true
 $rVerifier = New-Object System.Windows.Forms.RadioButton
@@ -63,114 +64,209 @@ if ($cfg.verifier) { $rVerifier.Checked = $true } else { $rMarquer.Checked = $tr
 $grpMode.Controls.AddRange(@($rMarquer, $rVerifier))
 $form.Controls.Add($grpMode)
 
-# Type de contenu
-$grp = New-Object System.Windows.Forms.GroupBox
-$grp.Location = Point 460 118
-$grp.Size = Taille 430 55
-$grp.Anchor = "Top,Left,Right"
-$rGen = New-Object System.Windows.Forms.RadioButton
-$rGen.Location = Point 12 22; $rGen.AutoSize = $true
-$rHyb = New-Object System.Windows.Forms.RadioButton
-$rHyb.Location = Point 230 22; $rHyb.AutoSize = $true
-if ($cfg.hybride) { $rHyb.Checked = $true } else { $rGen.Checked = $true }
-$grp.Controls.AddRange(@($rGen, $rHyb))
-$form.Controls.Add($grp)
+# ---------- Sections repliables : marquage, signature, droits, horodatage ----------
+# Chaque section = un en-tête cliquable + un panneau. Repliée, l'en-tête résume les choix.
+$sections = [ordered]@{}
+function Nouvelle-Section($cle, $hauteur) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Size = Taille 875 26; $b.Location = Point 15 0; $b.Anchor = "Top,Left,Right"
+    $b.FlatStyle = "Flat"; $b.FlatAppearance.BorderColor = Couleur 200 210 225
+    $b.BackColor = Couleur 225 232 243; $b.TextAlign = "MiddleLeft"; $b.AutoEllipsis = $true
+    $b.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+    $b.Tag = $cle
+    $b.Add_Click({ param($s, $e) Basculer-Section $s.Tag })
+    $p = New-Object System.Windows.Forms.Panel
+    $p.Size = Taille 875 $hauteur; $p.Location = Point 15 0; $p.Anchor = "Top,Left,Right"
+    $form.Controls.AddRange(@($b, $p))
+    $sections[$cle] = @{ entete = $b; panneau = $p; titre = ""; ouverte = (@($cfg.sections) -contains $cle) }
+    return $p
+}
 
+# Marquage : type de contenu, identifiant, outil, auteur
+$pMarquage = Nouvelle-Section "marquage" 120
+$lType = New-Object System.Windows.Forms.Label
+$lType.Location = Point 5 7; $lType.AutoSize = $true
+$rGen = New-Object System.Windows.Forms.RadioButton
+$rGen.Location = Point 205 5; $rGen.AutoSize = $true
+$rHyb = New-Object System.Windows.Forms.RadioButton
+$rHyb.Location = Point 430 5; $rHyb.AutoSize = $true
+if ($cfg.hybride) { $rHyb.Checked = $true } else { $rGen.Checked = $true }
+$pMarquage.Controls.AddRange(@($lType, $rGen, $rHyb))
 function Champ($valeur, $y, $max) {
     $l = New-Object System.Windows.Forms.Label
-    $l.Location = Point 15 ($y + 3); $l.AutoSize = $true
+    $l.Location = Point 5 ($y + 3); $l.AutoSize = $true
     $t = New-Object System.Windows.Forms.TextBox
-    $t.Text = $valeur; $t.Location = Point 220 $y
+    $t.Text = $valeur; $t.Location = Point 205 $y
     $t.Size = Taille 670 25; $t.Anchor = "Top,Left,Right"
     if ($max) { $t.MaxLength = $max }
-    $form.Controls.AddRange(@($l, $t)); return @($l, $t)
+    $pMarquage.Controls.AddRange(@($l, $t)); return @($l, $t)
 }
-$lId, $tId         = Champ $cfg.id 183 8
-$lOutil, $tOutil   = Champ $cfg.outil 213 0
-$lAuteur, $tAuteur = Champ $cfg.auteur 243 0
-
-function Maj-Mode {
-    $m = $rMarquer.Checked
-    foreach ($c in @($grp, $tId, $tOutil, $tAuteur, $grpDroits)) { if ($c) { $c.Enabled = $m } }
-}
-$rMarquer.Add_CheckedChanged({ Maj-Mode })
-Maj-Mode
+$lId, $tId         = Champ $cfg.id 32 8
+$lOutil, $tOutil   = Champ $cfg.outil 61 0
+$lAuteur, $tAuteur = Champ $cfg.auteur 90 0
 
 # Signature C2PA
-$grpSig = New-Object System.Windows.Forms.GroupBox
-$grpSig.Text = "C2PA"
-$grpSig.Location = Point 15 275
-$grpSig.Size = Taille 875 58
-$grpSig.Anchor = "Top,Left,Right"
+$pSignature = Nouvelle-Section "signature" 40
 $lSig = New-Object System.Windows.Forms.Label
-$lSig.Location = Point 12 25; $lSig.Size = Taille 640 22; $lSig.Anchor = "Top,Left,Right"
+$lSig.Location = Point 5 10; $lSig.Size = Taille 655 22; $lSig.Anchor = "Top,Left,Right"
 $lSig.AutoEllipsis = $true
 $bSig = New-Object System.Windows.Forms.Button
-$bSig.Location = Point 670 19; $bSig.Size = Taille 195 30; $bSig.Anchor = "Top,Right"
-$grpSig.Controls.AddRange(@($lSig, $bSig))
-$form.Controls.Add($grpSig)
+$bSig.Location = Point 680 5; $bSig.Size = Taille 195 30; $bSig.Anchor = "Top,Right"
+$pSignature.Controls.AddRange(@($lSig, $bSig))
 
 # Données de production IA, fouille TDM, licence (v5)
-$grpDroits = New-Object System.Windows.Forms.GroupBox
-$grpDroits.Location = Point 15 339; $grpDroits.Size = Taille 875 58; $grpDroits.Anchor = "Top,Left,Right"
+$pDroits = Nouvelle-Section "droits" 126
 $chkNettoyer = New-Object System.Windows.Forms.CheckBox
-$chkNettoyer.Location = Point 12 24; $chkNettoyer.AutoSize = $true; $chkNettoyer.Checked = [bool]$cfg.nettoyer
+$chkNettoyer.Location = Point 8 8; $chkNettoyer.AutoSize = $true; $chkNettoyer.Checked = [bool]$cfg.nettoyer
 $lTdm = New-Object System.Windows.Forms.Label
-$lTdm.Location = Point 345 26; $lTdm.AutoSize = $true
+$lTdm.Location = Point 380 9; $lTdm.AutoSize = $true
 $cTdm = New-Object System.Windows.Forms.ComboBox
-$cTdm.DropDownStyle = "DropDownList"; $cTdm.Location = Point 440 22; $cTdm.Size = Taille 135 25
+$cTdm.DropDownStyle = "DropDownList"; $cTdm.Location = Point 700 5; $cTdm.Size = Taille 175 25; $cTdm.Anchor = "Top,Right"
 $lLicence = New-Object System.Windows.Forms.Label
-$lLicence.Location = Point 595 26; $lLicence.AutoSize = $true
+$lLicence.Location = Point 5 41; $lLicence.AutoSize = $true
 $cLicence = New-Object System.Windows.Forms.ComboBox
-$cLicence.DropDownStyle = "DropDownList"; $cLicence.Location = Point 655 22; $cLicence.Size = Taille 210 25
-$cLicence.DropDownWidth = 430
-$grpDroits.Controls.AddRange(@($chkNettoyer, $lTdm, $cTdm, $lLicence, $cLicence))
-$form.Controls.Add($grpDroits)
+$cLicence.DropDownStyle = "DropDownList"; $cLicence.Location = Point 205 37; $cLicence.Size = Taille 480 25; $cLicence.Anchor = "Top,Left,Right"
+$lienLicence = New-Object System.Windows.Forms.LinkLabel
+$lienLicence.Location = Point 700 41; $lienLicence.Size = Taille 175 20; $lienLicence.Anchor = "Top,Right"
+$lDescription = New-Object System.Windows.Forms.Label
+$lDescription.Location = Point 5 67; $lDescription.Size = Taille 870 56; $lDescription.Anchor = "Top,Left,Right"
+$lDescription.ForeColor = Couleur 60 60 60
+$pDroits.Controls.AddRange(@($chkNettoyer, $lTdm, $cTdm, $lLicence, $cLicence, $lienLicence, $lDescription))
 $bulle = New-Object System.Windows.Forms.ToolTip; $bulle.AutoPopDelay = 20000
 # codes passés au moteur, dans l'ordre des listes
 $codesTdm = @("", "autoriser", "interdire")
 $codesLicence = @("", "by", "by-sa", "by-nc", "by-nc-sa", "by-nd", "by-nc-nd", "cc0")
 $global:ChoixTdm = [Math]::Max(0, [Array]::IndexOf($codesTdm, [string]$cfg.tdm))
 $global:ChoixLicence = [Math]::Max(0, [Array]::IndexOf($codesLicence, [string]$cfg.licence))
+
+# Ce que chaque licence permet, demande et interdit, en clair
+function Decrire-Licence($code) {
+    $citer   = L "vous citer, indiquer la licence et signaler les modifications" "credit you, name the license and indicate changes"
+    $citerNd = L "vous citer et indiquer la licence" "credit you and name the license"
+    $partage = L ", et garder la même licence pour leurs versions" ", and keep the same license for their versions"
+    $tout    = L "copier, diffuser et modifier votre fichier, même pour le vendre" "copy, share and modify your file, even to sell it"
+    $nonCom  = L "copier, diffuser et modifier votre fichier, sans but commercial" "copy, share and modify your file, for non-commercial purposes"
+    $rien    = L "rien de plus, si ces conditions sont respectées" "nothing else, as long as these conditions are met"
+    $vente   = L "tout usage commercial (vente, publicité...)" "any commercial use (sale, advertising...)"
+    $modif   = L "diffuser une version modifiée (recadrage créatif, remix, montage...)" "sharing a modified version (creative crop, remix, edit...)"
+    $d = switch ($code) {
+        "by"       { @($tout, $citer, $rien) }
+        "by-sa"    { @($tout, ($citer + $partage), (L "republier une version modifiée sous une autre licence" "republishing a modified version under another license")) }
+        "by-nc"    { @($nonCom, $citer, $vente) }
+        "by-nc-sa" { @($nonCom, ($citer + $partage), $vente) }
+        "by-nd"    { @((L "copier et diffuser votre fichier tel quel, même pour le vendre" "copy and share your file as is, even to sell it"), $citerNd, $modif) }
+        "by-nc-nd" { @((L "copier et diffuser votre fichier tel quel, sans but commercial" "copy and share your file as is, for non-commercial purposes"), $citerNd,
+                       (L "tout usage commercial, et diffuser une version modifiée" "any commercial use, and sharing a modified version")) }
+        "cc0"      { @((L "tout faire, même vendre votre fichier, sans vous demander" "do anything, even sell your file, without asking you"),
+                       (L "aucune, pas même vous citer" "none, not even crediting you"),
+                       (L "rien : vous renoncez à vos droits, définitivement" "nothing: you give up your rights, permanently")) }
+        default    { return (L "Aucune licence n'est écrite dans le fichier. Les autres doivent vous demander l'autorisation, sauf exceptions prévues par la loi." `
+                               "No license is written in the file. Others must ask you for permission, except where the law provides otherwise.") }
+    }
+    return (L "Permet de : " "Others may: ") + $d[0] + "`r`n" + (L "Condition : " "Condition: ") + $d[1] + "`r`n" + (L "Interdit : " "Not allowed: ") + $d[2]
+}
+function Maj-Licence {
+    $code = $codesLicence[$global:ChoixLicence]
+    $lDescription.Text = Decrire-Licence $code
+    $lienLicence.Visible = [bool]$code
+}
 $cTdm.Add_SelectedIndexChanged({ if ($cTdm.SelectedIndex -ge 0) { $global:ChoixTdm = $cTdm.SelectedIndex } })
-$cLicence.Add_SelectedIndexChanged({ if ($cLicence.SelectedIndex -ge 0) { $global:ChoixLicence = $cLicence.SelectedIndex } })
+$cLicence.Add_SelectedIndexChanged({ if ($cLicence.SelectedIndex -ge 0) { $global:ChoixLicence = $cLicence.SelectedIndex; Maj-Licence } })
+$lienLicence.Add_LinkClicked({
+    $code = $codesLicence[$global:ChoixLicence]
+    $chemin = if ($code -eq "cc0") { "publicdomain/zero/1.0" } else { "licenses/$code/4.0" }
+    Start-Process "https://creativecommons.org/$chemin/deed.$($global:Langue)" })
 function Remplir-Liste($liste, $textes, $choix) {
     $liste.Items.Clear(); $liste.Items.AddRange([object[]]$textes); $liste.SelectedIndex = $choix
 }
+
+# Horodatage : case mémorisée, dossier de projet
+$pHorodatage = Nouvelle-Section "horodatage" 40
+$chkHorodater = New-Object System.Windows.Forms.CheckBox
+$chkHorodater.Location = Point 8 10; $chkHorodater.AutoSize = $true; $chkHorodater.Checked = [bool]$cfg.horodater
+$bDossier = New-Object System.Windows.Forms.Button
+$bDossier.Location = Point 605 5; $bDossier.Size = Taille 270 30; $bDossier.Anchor = "Top,Right"
+$pHorodatage.Controls.AddRange(@($chkHorodater, $bDossier))
+
+function Maj-Mode {
+    # en vérification seule, les options de marquage ne servent pas
+    foreach ($c in @($pMarquage, $pDroits, $chkHorodater)) { $c.Enabled = $rMarquer.Checked }
+}
+$rMarquer.Add_CheckedChanged({ Maj-Mode })
 Maj-Mode
 
-$bChoisir = New-Object System.Windows.Forms.Button
-$bChoisir.Location = Point 15 406; $bChoisir.Size = Taille 180 30
-$bOuvrir = New-Object System.Windows.Forms.Button
-$bOuvrir.Location = Point 205 406; $bOuvrir.Size = Taille 230 30
+# Boutons toujours visibles
+$bChoisir = New-Object System.Windows.Forms.Button;         $bChoisir.Size = Taille 165 30
+$bVerifierFichier = New-Object System.Windows.Forms.Button; $bVerifierFichier.Size = Taille 165 30
+$bOuvrir = New-Object System.Windows.Forms.Button;          $bOuvrir.Size = Taille 215 30
 $bOuvrir.Enabled = $false
-$bVider = New-Object System.Windows.Forms.Button
-$bVider.Location = Point 445 406; $bVider.Size = Taille 150 30
+$bVider = New-Object System.Windows.Forms.Button;           $bVider.Size = Taille 140 30
 # Bouton de langue : affiche la langue vers laquelle on bascule
 $bLangue = New-Object System.Windows.Forms.Button
-$bLangue.Location = Point 760 406; $bLangue.Size = Taille 130 30; $bLangue.Anchor = "Top,Right"
+$bLangue.Location = Point 760 0; $bLangue.Size = Taille 130 30; $bLangue.Anchor = "Top,Right"
 $bLangue.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
-$form.Controls.AddRange(@($bChoisir, $bOuvrir, $bVider, $bLangue))
+$form.Controls.AddRange(@($bChoisir, $bVerifierFichier, $bOuvrir, $bVider, $bLangue))
+$x = 15
+foreach ($b in @($bChoisir, $bVerifierFichier, $bOuvrir, $bVider)) { $b.Left = $x; $x += $b.Width + 8 }
 
-# Horodatage (v4) : case mémorisée, dossier de projet, vérification d'un fichier
-$chkHorodater = New-Object System.Windows.Forms.CheckBox
-$chkHorodater.Location = Point 18 449; $chkHorodater.AutoSize = $true; $chkHorodater.Checked = [bool]$cfg.horodater
-$bDossier = New-Object System.Windows.Forms.Button
-$bDossier.Location = Point 300 444; $bDossier.Size = Taille 270 30
-$bVerifierFichier = New-Object System.Windows.Forms.Button
-$bVerifierFichier.Location = Point 580 444; $bVerifierFichier.Size = Taille 200 30
-$form.Controls.AddRange(@($chkHorodater, $bDossier, $bVerifierFichier))
+function Maj-Entetes {
+    $aucune = L "aucune licence" "no license"
+    $resumes = @{
+        marquage   = "$(if ($rHyb.Checked) { $rHyb.Text } else { $rGen.Text }) | $($tId.Text) | $($tOutil.Text) | $($tAuteur.Text)"
+        signature  = $lSig.Text
+        droits     = "$(if ($chkNettoyer.Checked) { L "réglages IA retirés" "AI settings removed" } else { L "réglages IA conservés" "AI settings kept" }) | $(L "TDM :" "TDM:") $("$($cTdm.SelectedItem)".ToLower()) | " +
+                     "$(if ($global:ChoixLicence) { ("$($cLicence.SelectedItem)" -split ' - ')[0] } else { $aucune })"
+        horodatage = $(if ($chkHorodater.Checked) { L "activé" "on" } else { L "désactivé" "off" })
+    }
+    foreach ($cle in $sections.Keys) {
+        $s = $sections[$cle]
+        $s.entete.Text = if ($s.ouverte) { "▼  $($s.titre)" } else { "►  $($s.titre)   ($($resumes[$cle]))" }
+    }
+}
+
+# Place les sections, puis donne au tableau toute la hauteur restante. Si l'écran est trop
+# petit pour tout ouvrir, les autres sections se replient ($priorite reste ouverte).
+$HauteurMiniTableau = 105
+function Disposer($priorite) {
+    if ($form.WindowState -eq "Minimized") { return }
+    $bas = $form.ClientSize.Height - 150     # journal et note en bas
+    $fixe = 148 + 30 * $sections.Count + 64  # zone, mode, en-têtes, boutons, titre du tableau
+    $ordre = @($sections.Keys | Where-Object { $_ -ne $priorite })
+    foreach ($cle in $ordre) {
+        $total = 0; foreach ($s in $sections.Values) { if ($s.ouverte) { $total += $s.panneau.Height } }
+        if ($fixe + $total + $HauteurMiniTableau -le $bas) { break }
+        $sections[$cle].ouverte = $false
+    }
+    $form.SuspendLayout()
+    $y = 148
+    foreach ($s in $sections.Values) {
+        $s.entete.Top = $y; $y += 28
+        $s.panneau.Visible = $s.ouverte
+        if ($s.ouverte) { $s.panneau.Top = $y; $y += $s.panneau.Height }
+        $y += 2
+    }
+    $y += 4
+    foreach ($b in @($bChoisir, $bVerifierFichier, $bOuvrir, $bVider, $bLangue)) { $b.Top = $y }
+    $titreGrille.Top = $y + 36
+    $grille.Top = $y + 58; $grille.Height = [Math]::Max(60, $bas - $grille.Top)
+    $form.ResumeLayout()
+    Maj-Entetes
+}
+function Basculer-Section($cle) {
+    $sections[$cle].ouverte = -not $sections[$cle].ouverte
+    Disposer $cle
+}
 
 # ---------- Tableau de vérification ----------
 $titreGrille = New-Object System.Windows.Forms.Label
 $titreGrille.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
-$titreGrille.Location = Point 15 484; $titreGrille.AutoSize = $true
+$titreGrille.Location = Point 15 0; $titreGrille.AutoSize = $true
 $form.Controls.Add($titreGrille)
 
 $grille = New-Object System.Windows.Forms.DataGridView
-$grille.Location = Point 15 506
-$grille.Size = Taille 875 ($form.ClientSize.Height - 506 - 195)
-$grille.Anchor = "Top,Bottom,Left,Right"
+$grille.Location = Point 15 0
+$grille.Size = Taille 875 200   # hauteur : voir Disposer
+$grille.Anchor = "Top,Left,Right"
 $grille.ReadOnly = $true
 $grille.AllowUserToAddRows = $false
 $grille.AllowUserToDeleteRows = $false
@@ -194,8 +290,8 @@ $journal = New-Object System.Windows.Forms.TextBox
 $journal.Multiline = $true; $journal.ReadOnly = $true; $journal.ScrollBars = "Vertical"
 $journal.Font = New-Object System.Drawing.Font("Consolas", 9)
 $journal.BackColor = [System.Drawing.Color]::White
-$journal.Location = Point 15 ($form.ClientSize.Height - 186)
-$journal.Size = Taille 875 135
+$journal.Location = Point 15 ($form.ClientSize.Height - 142)
+$journal.Size = Taille 875 93
 $journal.Anchor = "Bottom,Left,Right"
 $form.Controls.Add($journal)
 
@@ -214,19 +310,23 @@ function Appliquer-Langue {
     $chkHorodater.Text = L "Horodater (Internet requis)" "Timestamp (Internet required)"
     $bDossier.Text    = L "Horodater un dossier de projet..." "Timestamp a project folder..."
     $bVerifierFichier.Text = L "Vérifier un fichier..." "Check a file..."
-    $grpDroits.Text   = L "Confidentialité et droits (pour le marquage)" "Privacy and rights (for marking)"
+    $sections.marquage.titre   = L "Marquage" "Marking"
+    $sections.signature.titre  = L "Signature C2PA" "C2PA signature"
+    $sections.droits.titre     = L "Confidentialité, fouille TDM et licence" "Privacy, data mining and license"
+    $sections.horodatage.titre = L "Horodatage" "Timestamp"
+    $lienLicence.Text = L "Lire la licence" "Read the license"
     $chkNettoyer.Text = L "Retirer workflow, prompts et réglages IA" "Remove AI workflow, prompts and settings"
-    $lTdm.Text        = L "Fouille TDM" "Data mining"
-    $lLicence.Text    = L "Licence" "License"
+    $lTdm.Text        = L "Fouille de données (TDM), entraînement d'IA" "Data mining (TDM), AI training"
+    $lLicence.Text    = L "Licence Creative Commons" "Creative Commons license"
     Remplir-Liste $cTdm @((L "Non précisée" "Not specified"), (L "Autorisée" "Allowed"), (L "Interdite" "Prohibited")) $global:ChoixTdm
-    Remplir-Liste $cLicence @((L "Aucune" "None"),
-        (L "CC BY 4.0 - créditer l'auteur" "CC BY 4.0 - credit the author"),
-        (L "CC BY-SA 4.0 - créditer, partager à l'identique" "CC BY-SA 4.0 - credit, share alike"),
-        (L "CC BY-NC 4.0 - créditer, pas d'usage commercial" "CC BY-NC 4.0 - credit, no commercial use"),
-        (L "CC BY-NC-SA 4.0 - non commercial, à l'identique" "CC BY-NC-SA 4.0 - non-commercial, share alike"),
-        (L "CC BY-ND 4.0 - créditer, pas de modification" "CC BY-ND 4.0 - credit, no derivatives"),
-        (L "CC BY-NC-ND 4.0 - non commercial, pas de modification" "CC BY-NC-ND 4.0 - non-commercial, no derivatives"),
-        (L "CC0 1.0 - domaine public, aucun droit réservé" "CC0 1.0 - public domain, no rights reserved")) $global:ChoixLicence
+    Remplir-Liste $cLicence @((L "Aucune : tous droits réservés" "None: all rights reserved"),
+        (L "CC BY 4.0 - Attribution : tout est permis si on vous cite" "CC BY 4.0 - Attribution: anything goes if you are credited"),
+        (L "CC BY-SA 4.0 - Attribution, partage dans les mêmes conditions" "CC BY-SA 4.0 - Attribution, ShareAlike"),
+        (L "CC BY-NC 4.0 - Attribution, pas d'utilisation commerciale" "CC BY-NC 4.0 - Attribution, NonCommercial"),
+        (L "CC BY-NC-SA 4.0 - Attribution, non commercial, mêmes conditions" "CC BY-NC-SA 4.0 - Attribution, NonCommercial, ShareAlike"),
+        (L "CC BY-ND 4.0 - Attribution, pas de modification" "CC BY-ND 4.0 - Attribution, NoDerivatives"),
+        (L "CC BY-NC-ND 4.0 - Attribution, non commercial, pas de modification" "CC BY-NC-ND 4.0 - Attribution, NonCommercial, NoDerivatives"),
+        (L "CC0 1.0 - Domaine public : vous renoncez à vos droits" "CC0 1.0 - Public domain: you give up your rights")) $global:ChoixLicence
     $bulle.SetToolTip($chkNettoyer, (L "Retire de la copie marquée le workflow ComfyUI, les prompts, seeds et réglages (Forge, WanGP...).`r`nLes EXIF, IPTC, l'auteur et le profil couleur sont gardés. L'original n'est pas modifié." `
         "Removes the ComfyUI workflow, prompts, seeds and settings (Forge, WanGP...) from the marked copy.`r`nEXIF, IPTC, author and color profile are kept. The original is not modified."))
     $bulle.SetToolTip($cTdm, (L "Fouille de textes et de données, dont l'entraînement d'IA.`r`n« Interdite » : vous réservez vos droits. C'est une déclaration, pas un blocage technique." `
@@ -237,13 +337,12 @@ function Appliquer-Langue {
     $grpMode.Text     = L "Mode" "Mode"
     $rMarquer.Text    = L "Vérifier puis marquer" "Check, then mark"
     $rVerifier.Text   = L "Vérifier seulement" "Check only"
-    $grp.Text         = L "Type de contenu (pour le marquage)" "Content type (for marking)"
+    $lType.Text       = L "Type de contenu" "Content type"
     $rGen.Text        = L "Entièrement généré par IA" "Fully AI-generated"
     $rHyb.Text        = L "Hybride (humain + IA)" "Hybrid (human + AI)"
     $lId.Text         = L "Identifiant caché (8 car. max)" "Hidden identifier (8 chars max)"
     $lOutil.Text      = L "Outil / modèle utilisé" "Tool / model used"
     $lAuteur.Text     = L "Auteur" "Author"
-    $grpSig.Text      = L "Signature C2PA" "C2PA signature"
     $bSig.Text        = L "Gérer la signature..." "Manage signature..."
     $bChoisir.Text    = L "Choisir des fichiers..." "Choose files..."
     $bOuvrir.Text     = L "Ouvrir le dossier des fichiers" "Open the files folder"
@@ -258,6 +357,8 @@ function Appliquer-Langue {
                     "Les originaux restent intacts : une copie « _marque » est créée à côté. Marquez après l'export final.") `
                    ("An already marked file is never modified: its mark can be neither replaced nor removed. " +
                     "Originals stay untouched: a copy '_marked' is created next to them. Mark after the final export.")
+    Maj-Licence
+    Maj-Entetes
 }
 
 function Ecrire($t) { $journal.AppendText($t + "`r`n"); [System.Windows.Forms.Application]::DoEvents() }
@@ -265,7 +366,8 @@ function Ecrire($t) { $journal.AppendText($t + "`r`n"); [System.Windows.Forms.Ap
 function Sauver-Reglages {
     @{ hybride = $rHyb.Checked; id = $tId.Text; outil = $tOutil.Text; auteur = $tAuteur.Text
        verifier = $rVerifier.Checked; langue = $global:Langue; horodater = $chkHorodater.Checked; tsa = @($cfg.tsa)
-       nettoyer = $chkNettoyer.Checked; tdm = $codesTdm[$global:ChoixTdm]; licence = $codesLicence[$global:ChoixLicence] } |
+       nettoyer = $chkNettoyer.Checked; tdm = $codesTdm[$global:ChoixTdm]; licence = $codesLicence[$global:ChoixLicence]
+       sections = @($sections.Keys | Where-Object { $sections[$_].ouverte }) } |
         ConvertTo-Json | Set-Content $Reglage -Encoding UTF8
 }
 
@@ -313,6 +415,13 @@ function Ajouter-Ligne($r) {
     $grille.Rows[$i].DefaultCellStyle.BackColor = $s[1]
     $grille.Rows[$i].DefaultCellStyle.SelectionBackColor = $s[1]
     $grille.Rows[$i].DefaultCellStyle.SelectionForeColor = [System.Drawing.Color]::Black
+    if ($v -and $v.horodatage -and $v.horodatage.etat -eq "absent") {
+        # aucun jeton .tsr : orange s'il n'était pas demandé, rouge si l'horodatage demandé a échoué
+        $cellule = $grille.Rows[$i].Cells[5]
+        $couleur = if ($global:HorodatageDemande) { Couleur 255 170 170 } else { Couleur 255 190 90 }
+        if (-not $global:HorodatageDemande) { $cellule.Value = "⚠ " + (L "non horodaté`r`n(aucun jeton .tsr)" "not timestamped`r`n(no .tsr token)") }
+        $cellule.Style.BackColor = $couleur; $cellule.Style.SelectionBackColor = $couleur
+    }
     $grille.Rows[$i].Tag = "$($r.fichier)`r`n$($s[0])`r`n$($r.action)`r`n`r`n$($r.detail -replace "`n", "`r`n")"
     $grille.FirstDisplayedScrollingRowIndex = $i
     [System.Windows.Forms.Application]::DoEvents()
@@ -333,7 +442,7 @@ function Traiter($fichiers, $verifSeule) {
     Sauver-Reglages
     $zone.Text = if ($rVerifier.Checked) { L "Vérification en cours..." "Checking..." } else { L "Vérification et marquage en cours..." "Checking and marking..." }
     $zone.AllowDrop = $false; $bChoisir.Enabled = $false; $grpMode.Enabled = $false; $bSig.Enabled = $false; $bLangue.Enabled = $false
-    $bDossier.Enabled = $false; $bVerifierFichier.Enabled = $false; $chkHorodater.Enabled = $false; $grpDroits.Enabled = $false
+    $bDossier.Enabled = $false; $bVerifierFichier.Enabled = $false; $chkHorodater.Enabled = $false; $pDroits.Enabled = $false; $pMarquage.Enabled = $false
     $form.Cursor = "WaitCursor"
     Ecrire ("-" * 70); Ecrire (L "$($fichiers.Count) fichier(s) - chargement des outils..." "$($fichiers.Count) file(s) - loading the tools...")
 
@@ -341,7 +450,8 @@ function Traiter($fichiers, $verifSeule) {
     $arg += $fichiers | ForEach-Object { Citer $_ }
     if ($rHyb.Checked) { $arg += "--hybride" }
     if ($rVerifier.Checked -or $verifSeule) { $arg += "--verifier-seulement" }
-    if ($chkHorodater.Checked -and -not ($rVerifier.Checked -or $verifSeule)) { $arg += "--horodater" }
+    $global:HorodatageDemande = $chkHorodater.Checked -and -not ($rVerifier.Checked -or $verifSeule)
+    if ($global:HorodatageDemande) { $arg += "--horodater" }
     if ($chkNettoyer.Checked) { $arg += "--nettoyer" }
     if ($global:ChoixTdm -gt 0) { $arg += @("--tdm", $codesTdm[$global:ChoixTdm]) }
     if ($global:ChoixLicence -gt 0) { $arg += @("--licence", $codesLicence[$global:ChoixLicence]) }
@@ -370,7 +480,7 @@ function Traiter($fichiers, $verifSeule) {
     $bOuvrir.Enabled = $true
     $zone.Text = Texte-Zone
     $zone.AllowDrop = $true; $bChoisir.Enabled = $true; $grpMode.Enabled = $true; $bSig.Enabled = $true; $bLangue.Enabled = $true
-    $bDossier.Enabled = $true; $bVerifierFichier.Enabled = $true; $chkHorodater.Enabled = $true; Maj-Mode
+    $bDossier.Enabled = $true; $bVerifierFichier.Enabled = $true; Maj-Mode
     $form.Cursor = "Default"
 }
 
@@ -406,6 +516,7 @@ function Afficher-Etat-Signature($etat) {
     if (-not $etat) { $lSig.Text = L "État de la signature inconnu" "Signature state unknown"; return }
     $lSig.Text = $etat.texte
     $lSig.ForeColor = if ($etat.mode -eq "test") { [System.Drawing.Color]::DarkOrange } else { [System.Drawing.Color]::DarkGreen }
+    Maj-Entetes
 }
 
 function Maj-Signature {
@@ -629,5 +740,7 @@ if ($depart.Count -gt 0) { $form.Add_Shown({ Traiter $depart }) }
 
 Appliquer-Langue
 Maj-Signature
+Disposer
+$form.Add_Resize({ Disposer })
 Ecrire (L "Prêt. Glissez des fichiers dans la zone bleue." "Ready. Drop files in the blue area.")
 [void]$form.ShowDialog()

@@ -26,6 +26,8 @@ The result is shown in a coloured table:
 | yellow | incomplete marking |
 | red | error |
 
+In the **Timestamp** column, an orange cell means the file has no `.tsr` token and none was requested. A red cell means a timestamp was requested but could not be obtained.
+
 Double-click a row for details (signer, declared tool, source type). The **Check only** mode reads the marks without writing anything.
 
 ### The three marks
@@ -94,6 +96,10 @@ To check a token without the kit, use OpenSSL (shipped with Git for Windows) and
 - A timestamp proves that a file existed at a date, **not** who its author is, nor that it is original.
 - Alternative in France: the e-Soleau envelope (INPI) to deposit a creation folder.
 
+## The window
+
+The options are in four sections that open and close with a click on their title: **Marking**, **C2PA signature**, **Privacy, data mining and license**, **Timestamp**. A closed section shows its current choices in its title, and the kit remembers which ones are open. If the screen is too small, opening a section closes the others.
+
 ## Privacy and rights (v5)
 
 ### Remove AI workflow, prompts and settings
@@ -117,6 +123,7 @@ Generation tools write their settings inside the files: ComfyUI workflow and pro
 
 CC BY, BY-SA, BY-NC, BY-NC-SA, BY-ND, BY-NC-ND (4.0) or CC0 1.0, written in XMP (`cc:license`, `xmpRights:WebStatement`, `UsageTerms`) and in the signed C2PA manifest (`cawg.metadata`).
 
+- The window explains each license: what others may do, under which condition, and what is not allowed. **Read the license** opens the official summary (Internet required).
 - A CC license is **irrevocable** for people who already received the file. Use it only on content you have the rights to.
 - A CC license already allows copying under its conditions: combining it with *Prohibited* data mining is debatable, and the kit warns about it.
 - Content generated entirely by AI may not be protected by copyright, depending on the country. A CC license then has little or no effect.
