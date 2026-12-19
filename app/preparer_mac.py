@@ -2,8 +2,7 @@
 preparer_mac.py - Suite de PREPARER_MAC.command : bibliotheques et outils du kit pour macOS.
 
 Tout est installe dans le dossier du kit (python_mac/ et outils_mac/) : rien
-n'est installe sur le Mac. Les dossiers Windows (python/, outils/) ne sont pas
-touches : une meme cle USB peut servir sur les deux systemes.
+n'est installe sur le Mac.
 
 Usage : python_mac/bin/python3.12 app/preparer_mac.py [--leger]
 """

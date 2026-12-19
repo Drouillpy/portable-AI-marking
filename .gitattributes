@@ -1,6 +1,5 @@
-# Fins de ligne : Windows pour .bat / .ps1, Unix pour les scripts Mac (sinon ils ne demarrent pas)
+# Fins de ligne Unix : sinon les scripts Mac ne demarrent pas
 * text=auto
-*.bat text eol=crlf
-*.ps1 text eol=crlf
 *.command text eol=lf
+*.sh text eol=lf
 *.py text eol=lf

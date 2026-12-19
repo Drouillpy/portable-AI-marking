@@ -1,6 +1,8 @@
-# Portable AI marking kit v5 (Windows 10 / 11, macOS)
+# Portable AI marking kit v5 for Mac
 
 A portable kit that **checks, then marks** images, videos and sounds made with AI, without installing anything on the computer. Everything stays in the kit's folder (a USB stick works).
+
+This is the **Mac version** (`mac` branch). The Windows version is separate: [`main` branch](https://github.com/Drouillpy/portable-AI-marking/tree/main).
 
 The window is in **English by default**. The **Français** button switches it to French, and the choice is remembered.
 
@@ -38,23 +40,11 @@ Double-click a row for details (signer, declared tool, source type). The **Check
 | IPTC `DigitalSourceType` (AI-generated or hybrid) and author | images, MP4 / MOV videos, MP3, WAV and M4A sounds (not FLAC) | [ExifTool](https://exiftool.org) |
 | C2PA signature | all supported formats | [c2patool](https://github.com/contentauth/c2pa-rs) |
 
-## Installation on Windows
-
-1. Download or clone this repository onto a USB stick or into a folder.
-2. On a PC with Internet, run once:
-   - `1_PREPARER_LA_CLE.bat`: full version, with watermark (about 1.2 GB);
-   - or `1b_PREPARER_VERSION_LEGERE.bat`: without TrustMark watermark (about 100 MB).
-
-   The script downloads into the kit's folder: the official portable Python, the libraries, ExifTool, c2patool and the official C2PA trust list. Nothing is installed on Windows.
-3. Run `MARQUAGE.bat`, then drop your files in the blue area (or onto the `.bat` icon).
-
-After setup, the kit works offline.
-
-## Installation on a Mac
+## Installation
 
 For Apple Silicon and Intel Macs. The full version needs macOS 14 or later on Apple Silicon.
 
-1. Download or clone this repository into a folder.
+1. Download or clone the `mac` branch into a folder.
 2. With Internet, run `PREPARER_MAC.command` once and choose the full version (with watermark, about 1 GB) or the light one (about 200 MB).
 
    These scripts are not signed by Apple, so macOS may refuse to open the file downloaded from GitHub. Two ways around it:
@@ -64,7 +54,9 @@ For Apple Silicon and Intel Macs. The full version needs macOS 14 or later on Ap
 
 macOS asks for permission the first time the kit reads the Desktop, Documents or a USB stick: accept, otherwise it cannot read your files.
 
-**One USB stick for both systems**: Windows uses `python/` and `outils/`, the Mac uses `python_mac/` and `outils_mac/`. Run each setup once. Settings and certificates are shared. Format the stick as exFAT: a Mac cannot write to NTFS.
+After setup, the kit works offline.
+
+**With the Windows version**: the two kits are independent, each in its own folder, with its own settings and certificates. They can be on the same USB stick if it is formatted as exFAT (a Mac cannot write to NTFS). To sign with the same identity on both, copy your `certificats` folder from one kit to the other yourself; it contains your private keys, so never send it to anyone.
 
 ## C2PA signature: who signs?
 
@@ -80,7 +72,7 @@ The **Manage signature...** button offers:
 
 ## Timestamping (v4)
 
-A timestamp proves that **this exact file existed at a given date**, with a time certified by a third party (the PC clock is worth nothing as proof). It is optional and never blocking: without Internet, marking is done anyway and the log says so clearly.
+A timestamp proves that **this exact file existed at a given date**, with a time certified by a third party (the computer's clock is worth nothing as proof). It is optional and never blocking: without Internet, marking is done anyway and the log says so clearly.
 
 - **Timestamp (Internet required)** box: when marking, the kit
   1. timestamps the C2PA signature (the check then shows the certified time);
@@ -90,16 +82,9 @@ A timestamp proves that **this exact file existed at a given date**, with a time
 
 Services: `http://timestamp.digicert.com` by default, `https://freetsa.org/tsr` as a fallback. They can be changed in `app/reglages.json` (`tsa` key).
 
-To check a token without the kit, use OpenSSL (shipped with Git for Windows) and the root certificate of the service that signed it. The `.horodatage.txt` file gives the exact commands for that service.
+To check a token without the kit, use OpenSSL (included in macOS) and the root certificate of the service that signed it. The `.horodatage.txt` file gives the exact commands for that service.
 
-- **DigiCert**: the root, DigiCert Trusted Root G4, is already in Windows. Export it, then check:
-
-  ```powershell
-  Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like 'CN=DigiCert Trusted Root G4,*' | ForEach-Object { '-----BEGIN CERTIFICATE-----'; [Convert]::ToBase64String($_.RawData,'InsertLineBreaks'); '-----END CERTIFICATE-----' } | Set-Content DigiCertTrustedRootG4.pem -Encoding ascii
-  openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile DigiCertTrustedRootG4.pem
-  ```
-
-  On a Mac, the same root is in macOS:
+- **DigiCert**: the root, DigiCert Trusted Root G4, is already in macOS. In Terminal:
 
   ```
   security find-certificate -c "DigiCert Trusted Root G4" -p /System/Library/Keychains/SystemRootCertificates.keychain > DigiCertTrustedRootG4.pem
@@ -157,7 +142,7 @@ In FLAC files, the AI declaration, TDM and license are only in the C2PA manifest
 ## Security
 
 - Private keys are stored **unencrypted** in the `certificats` folder. Anyone who copies them can sign in your name: do not lend the USB stick and never share this folder. To share, use only **Export my authority**.
-- `certificats/`, `python/`, `outils/` and your settings (`app/reglages.json`) are excluded from git.
+- `certificats/`, `python_mac/`, `outils_mac/` and your settings (`app/reglages.json`) are excluded from git.
 - Without a timestamp, a signature is no longer recognized once the certificate expires (5 years for the home certificate).
 
 ## Good to know
@@ -165,21 +150,15 @@ In FLAC files, the AI declaration, TDM and license are only in the C2PA manifest
 - **Mark after the final export.** Any re-encoding (Premiere, DaVinci, ComfyUI, ffmpeg, social networks) erases the metadata and the signature. Only the image watermark survives.
 - The check only detects these three marks. Proprietary watermarks (such as Google's SynthID) cannot be read offline: "no mark" does not prove that a file is not AI-generated.
 - The first file can take 10 to 30 seconds (loading the watermark model).
-- If the PC blocks PowerShell (company PC), the kit cannot open: ask your IT department.
-- If Windows shows "Windows protected your PC": More info > Run anyway.
 
 ## Folder contents
 
 ```
-MARQUAGE.bat                    opens the check / marking window
-1_PREPARER_LA_CLE.bat           full setup
-1b_PREPARER_VERSION_LEGERE.bat  setup without watermark
 app/                            kit scripts (window, engine, certificates, timestamping, cleaning, rights, languages)
 certificats/                    certificates, private keys, trust lists (PROTECT)
-python/  outils/                created by the Windows setup
-PREPARER_MAC.command            setup on a Mac
-MARQUAGE_MAC.app / .command     opens the window on a Mac (the app is created by the setup)
-python_mac/  outils_mac/        created by the Mac setup
+PREPARER_MAC.command            setup
+MARQUAGE_MAC.app / .command     opens the window (the app is created by the setup)
+python_mac/  outils_mac/        created by the setup
 ```
 
 ## License

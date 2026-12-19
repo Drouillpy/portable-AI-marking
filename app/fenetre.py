@@ -1,8 +1,8 @@
 """
 fenetre.py - Window of the kit for macOS / fenetre du kit pour macOS.
 
-Meme fenetre que app/marquage.ps1 (Windows), ecrite avec Tkinter. Elle lance
-les memes scripts (marquer_ia.py, certificats.py) et partage app/reglages.json.
+Meme fenetre que la version Windows du kit, ecrite avec Tkinter. Elle lance
+marquer_ia.py et certificats.py, et garde ses reglages dans app/reglages.json.
 Le glisser-deposer utilise tkinterdnd2 ; s'il est absent, la zone bleue reste
 cliquable pour choisir les fichiers.
 """

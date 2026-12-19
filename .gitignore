@@ -1,7 +1,4 @@
-# Telecharges par 1_PREPARER_LA_CLE.bat (trop lourds pour git)
-python/
-outils/
-_telechargements/
+# Telecharges par PREPARER_MAC.command (trop lourds pour git)
 
 # Certificats et CLES PRIVEES : ne jamais publier
 certificats/
@@ -15,7 +12,6 @@ app/reglages.json
 # Divers
 __pycache__/
 *.pyc
-app/_capture_tmp.ps1
 *_marque.*
 *_marque_*.*
 *_marked.*
