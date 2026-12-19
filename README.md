@@ -1,6 +1,6 @@
-# Portable AI marking kit v5 (Windows 10 / 11)
+# Portable AI marking kit v5 (Windows 10 / 11, macOS)
 
-A portable kit that **checks, then marks** images, videos and sounds made with AI, without installing anything on the PC. Everything stays in the kit's folder (a USB stick works).
+A portable kit that **checks, then marks** images, videos and sounds made with AI, without installing anything on the computer. Everything stays in the kit's folder (a USB stick works).
 
 The window is in **English by default**. The **Français** button switches it to French, and the choice is remembered.
 
@@ -38,7 +38,7 @@ Double-click a row for details (signer, declared tool, source type). The **Check
 | IPTC `DigitalSourceType` (AI-generated or hybrid) and author | images, MP4 / MOV videos, MP3, WAV and M4A sounds (not FLAC) | [ExifTool](https://exiftool.org) |
 | C2PA signature | all supported formats | [c2patool](https://github.com/contentauth/c2pa-rs) |
 
-## Installation
+## Installation on Windows
 
 1. Download or clone this repository onto a USB stick or into a folder.
 2. On a PC with Internet, run once:
@@ -49,6 +49,22 @@ Double-click a row for details (signer, declared tool, source type). The **Check
 3. Run `MARQUAGE.bat`, then drop your files in the blue area (or onto the `.bat` icon).
 
 After setup, the kit works offline.
+
+## Installation on a Mac
+
+For Apple Silicon and Intel Macs. The full version needs macOS 14 or later on Apple Silicon.
+
+1. Download or clone this repository into a folder.
+2. With Internet, run `PREPARER_MAC.command` once and choose the full version (with watermark, about 1 GB) or the light one (about 200 MB).
+
+   These scripts are not signed by Apple, so macOS may refuse to open the file downloaded from GitHub. Two ways around it:
+   - open **Terminal**, type `bash ` (with a space), drop `PREPARER_MAC.command` onto the window, press Enter;
+   - or, after the refusal: **System Settings > Privacy & Security > Open Anyway**.
+3. Open `MARQUAGE_MAC.app`, created by the setup, then drop your files in the blue area (or onto the app's icon). If the app does not open, `MARQUAGE_MAC.command` opens the same window and shows any error in Terminal.
+
+macOS asks for permission the first time the kit reads the Desktop, Documents or a USB stick: accept, otherwise it cannot read your files.
+
+**One USB stick for both systems**: Windows uses `python/` and `outils/`, the Mac uses `python_mac/` and `outils_mac/`. Run each setup once. Settings and certificates are shared. Format the stick as exFAT: a Mac cannot write to NTFS.
 
 ## C2PA signature: who signs?
 
@@ -80,6 +96,13 @@ To check a token without the kit, use OpenSSL (shipped with Git for Windows) and
 
   ```powershell
   Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like 'CN=DigiCert Trusted Root G4,*' | ForEach-Object { '-----BEGIN CERTIFICATE-----'; [Convert]::ToBase64String($_.RawData,'InsertLineBreaks'); '-----END CERTIFICATE-----' } | Set-Content DigiCertTrustedRootG4.pem -Encoding ascii
+  openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile DigiCertTrustedRootG4.pem
+  ```
+
+  On a Mac, the same root is in macOS:
+
+  ```
+  security find-certificate -c "DigiCert Trusted Root G4" -p /System/Library/Keychains/SystemRootCertificates.keychain > DigiCertTrustedRootG4.pem
   openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile DigiCertTrustedRootG4.pem
   ```
 
@@ -152,7 +175,10 @@ MARQUAGE.bat                    opens the check / marking window
 1b_PREPARER_VERSION_LEGERE.bat  setup without watermark
 app/                            kit scripts (window, engine, certificates, timestamping, cleaning, rights, languages)
 certificats/                    certificates, private keys, trust lists (PROTECT)
-python/  outils/                created by the setup
+python/  outils/                created by the Windows setup
+PREPARER_MAC.command            setup on a Mac
+MARQUAGE_MAC.app / .command     opens the window on a Mac (the app is created by the setup)
+python_mac/  outils_mac/        created by the Mac setup
 ```
 
 ## License

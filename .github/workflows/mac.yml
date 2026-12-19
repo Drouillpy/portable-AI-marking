@@ -1,0 +1,42 @@
+# Essai du kit sur de vrais Mac (Apple Silicon et Intel) / checks the kit on real Macs
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+jobs:
+  essai:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, mode: --complet }
+          - { os: macos-15-intel, mode: --complet }
+          - { os: macos-15, mode: --leger }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: "Kit été"   # espace et accent volontaires / space and accent on purpose
+      - name: Preparation
+        run: ./PREPARER_MAC.command ${{ matrix.mode }}
+        working-directory: "Kit été"
+      - name: Essais
+        run: ./python_mac/bin/python3.12 .github/essai_mac.py ${{ matrix.mode }}
+        working-directory: "Kit été"
+      - name: Application
+        run: |
+          open MARQUAGE_MAC.app
+          sleep 12
+          screencapture -x essais_mac/application.png || true
+          cat outils_mac/journal_fenetre.txt
+          pgrep -fl app/fenetre.py
+        working-directory: "Kit été"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.os }}${{ matrix.mode }}
+          path: "Kit été/essais_mac"

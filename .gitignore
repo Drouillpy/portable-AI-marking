@@ -20,3 +20,11 @@ app/_capture_tmp.ps1
 *_marque_*.*
 *_marked.*
 *_marked_*.*
+
+# Version Mac (cree par PREPARER_MAC.command)
+python_mac/
+outils_mac/
+MARQUAGE_MAC.app/
+.DS_Store
+._*
+essais_mac/

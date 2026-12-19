@@ -55,6 +55,17 @@ URL_LISTE = ("https://raw.githubusercontent.com/c2pa-org/conformance-public/"
 OID_DOCUMENT_SIGNING = "1.3.6.1.5.5.7.3.36"
 
 
+def fichiers_importes():
+    """Autorites importees, sans les fichiers caches "._nom" que macOS cree sur les cles USB."""
+    return sorted(f for f in IMPORTEES.glob("*.pem") if not f.name.startswith("."))
+
+
+def ecrire_cle(chemin, donnees):
+    """Cle privee : lisible par vous seul (sans effet sous Windows et sur une cle USB exFAT)."""
+    chemin.write_bytes(donnees)
+    chemin.chmod(0o600)
+
+
 def log(msg=""):
     print(msg, flush=True)
 
@@ -89,7 +100,7 @@ def autorites_maison():
     """Certificats des autorites maison connues : la sienne + celles importees."""
     from cryptography import x509
     res = []
-    fichiers = [AUTORITE / "ca.pem"] + sorted(IMPORTEES.glob("*.pem"))
+    fichiers = [AUTORITE / "ca.pem"] + fichiers_importes()
     for f in fichiers:
         if f.exists():
             try:
@@ -133,7 +144,7 @@ def etat():
     n_off = OFFICIELLE.read_text(encoding="ascii", errors="ignore").count("BEGIN CERTIFICATE") \
         if OFFICIELLE.exists() else 0
     return {"mode": mode, "texte": texte, "autorite": (AUTORITE / "ca.pem").exists(),
-            "importees": len(list(IMPORTEES.glob("*.pem"))) if IMPORTEES.exists() else 0,
+            "importees": len(fichiers_importes()),
             "officielle": n_off}
 
 
@@ -148,7 +159,7 @@ def reconstruire_confiance():
     CONFIANCE.mkdir(parents=True, exist_ok=True)
     IMPORTEES.mkdir(parents=True, exist_ok=True)
     morceaux = []
-    for f in [OFFICIELLE, AUTORITE / "ca.pem", *sorted(IMPORTEES.glob("*.pem"))]:
+    for f in [OFFICIELLE, AUTORITE / "ca.pem", *fichiers_importes()]:
         if f.exists():
             morceaux.append(f.read_text(encoding="ascii", errors="ignore").strip())
     FUSION.write_text("\n".join(m for m in morceaux if m) + "\n", encoding="ascii")
@@ -236,7 +247,7 @@ def creer(nom, organisation):
               .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_cle.public_key()), critical=False)
               .sign(ca_cle, hashes.SHA256()))
         (AUTORITE / "ca.pem").write_bytes(_pem(ca))
-        (AUTORITE / "ca_cle.pem").write_bytes(_cle_pem(ca_cle))
+        ecrire_cle(AUTORITE / "ca_cle.pem", _cle_pem(ca_cle))
         log(T(f"Autorite maison creee : {nom_certificat(ca)} (valable 20 ans)",
               f"Home authority created: {nom_certificat(ca)} (valid 20 years)"))
 
@@ -294,7 +305,7 @@ def installer(cert, chaine, cle, mode, horodatage=""):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "chaine.pem").write_bytes(_pem(cert) + b"".join(_pem(c) for c in chaine))
-        (tmp / "cle.pem").write_bytes(_cle_pem(cle))
+        ecrire_cle(tmp / "cle.pem", _cle_pem(cle))
         resultat = essai_signature(tmp / "chaine.pem", tmp / "cle.pem", alg, horodatage)
         ACTIF.mkdir(parents=True, exist_ok=True)
         shutil.copy2(tmp / "chaine.pem", ACTIF / "chaine.pem")
@@ -424,7 +435,7 @@ def lister_autorites():
         return str(v[0].value) if v else ""
 
     sources = [(AUTORITE / "ca.pem", "maison")]
-    sources += [(f, "importee") for f in sorted(IMPORTEES.glob("*.pem"))]
+    sources += [(f, "importee") for f in fichiers_importes()]
     sources += [(OFFICIELLE, "officielle")]
     n = 0
     for f, origine in sources:

@@ -117,6 +117,20 @@ def _commande_openssl(nom, url):
     """Lignes 'verifier avec OpenSSL' adaptees au service qui a signe le jeton."""
     verif = f"openssl ts -verify -data \"{nom}\" -in \"{nom}.tsr\""
     u = url.lower()
+    if "digicert" in u and sys.platform == "darwin":
+        export = ("security find-certificate -c \"DigiCert Trusted Root G4\" -p "
+                  "/System/Library/Keychains/SystemRootCertificates.keychain > DigiCertTrustedRootG4.pem")
+        return T(
+            ["  - avec OpenSSL (present sur Mac) et le certificat racine DigiCert Trusted Root G4,",
+             "    deja present dans macOS. Dans le Terminal, 1) l'exporter :",
+             f"    {export}",
+             "    2) Verifier :",
+             f"    {verif} -CAfile DigiCertTrustedRootG4.pem"],
+            ["  - with OpenSSL (included in macOS) and the DigiCert Trusted Root G4 root",
+             "    certificate, already in macOS. In the Terminal, 1) export it:",
+             f"    {export}",
+             "    2) Check:",
+             f"    {verif} -CAfile DigiCertTrustedRootG4.pem"])
     if "digicert" in u:
         export = ("Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -like "
                   "'CN=DigiCert Trusted Root G4,*' | ForEach-Object { '-----BEGIN CERTIFICATE-----'; "
@@ -164,7 +178,7 @@ def ecrire_resume(chemin, txt, sha, date, url):
          "Il ne prouve pas qui est l'auteur, ni que l'oeuvre est originale.",
          "",
          "Verifier :",
-         "  - avec le kit : MARQUAGE.bat, bouton \"Verifier un fichier...\" ;"],
+         "  - avec le kit : bouton \"Verifier un fichier...\" ;"],
         ["TIMESTAMP PROOF (RFC 3161)",
          "",
          f"File         : {nom}",
@@ -178,7 +192,7 @@ def ecrire_resume(chemin, txt, sha, date, url):
          "It does not prove who the author is, nor that the work is original.",
          "",
          "Check:",
-         "  - with the kit: MARQUAGE.bat, \"Check a file...\" button;"])
+         "  - with the kit: \"Check a file...\" button;"])
     lignes += _commande_openssl(nom, url)
     # write_text convertit deja "\n" en fin de ligne Windows
     txt.write_text("\n".join(lignes) + "\n", encoding="utf-8")
