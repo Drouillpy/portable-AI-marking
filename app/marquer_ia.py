@@ -661,8 +661,8 @@ def main():
 
     for outil in ("exiftool", "c2patool"):
         if shutil.which(outil) is None:
-            sys.exit(T(f"[ERREUR] {outil} introuvable : relancez '1_prepare the file.bat'",
-                       f"[ERROR] {outil} not found: run '1_prepare the file.bat' again"))
+            sys.exit(T(f"[ERREUR] {outil} introuvable : relancez '1_prepare the folder.bat'",
+                       f"[ERROR] {outil} not found: run '1_prepare the folder.bat' again"))
 
     if not certificats.FUSION.exists():
         certificats.reconstruire_confiance()

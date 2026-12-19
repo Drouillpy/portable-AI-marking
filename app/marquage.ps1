@@ -451,8 +451,8 @@ function Ajouter-Ligne($r) {
 
 function Kit-Non-Prepare {
     [System.Windows.Forms.MessageBox]::Show(
-        (L "Le kit n'est pas préparé.`r`nLancez d'abord « 1_prepare the file.bat » (avec Internet)." `
-           "The kit is not prepared.`r`nFirst run '1_prepare the file.bat' (Internet required)."),
+        (L "Le kit n'est pas préparé.`r`nLancez d'abord « 1_prepare the folder.bat » (avec Internet)." `
+           "The kit is not prepared.`r`nFirst run '1_prepare the folder.bat' (Internet required)."),
         (L "Marquage IA" "AI Marking")) | Out-Null
 }
 
