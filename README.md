@@ -13,7 +13,7 @@ Each dropped file goes through three steps:
    - IPTC `DigitalSourceType` metadata,
    - C2PA signature (Content Credentials), including those added by Adobe, Google, a camera…
 2. **Decision**:
-   - no mark found: full marking on a copy named `name_marked.ext`;
+   - no mark found: full marking on a copy named `name_marked.ext` (the added text can be changed in the **Marking** section);
    - already marked: **refused**. The file is neither modified nor copied. An existing mark can be neither replaced nor removed, even if it is altered.
 3. **Final check**: the marked copy is read back and each mark is checked.
 

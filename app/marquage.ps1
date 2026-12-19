@@ -15,12 +15,12 @@ $Reglage = Join-Path $App "reglages.json"
 $global:DernierDossier = $null
 
 # ---------- Réglages mémorisés ----------
-$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en"; sections = @("marquage"); horodater = $false
+$cfg = @{ hybride = $false; id = "XX-IA"; outil = "ComfyUI"; auteur = ""; verifier = $false; langue = "en"; sections = @("marquage"); suffixe = ""; horodater = $false
          nettoyer = $false; tdm = ""; licence = ""
          tsa = @("http://timestamp.digicert.com", "https://freetsa.org/tsr") }
 if (Test-Path $Reglage) {
     try { $j = Get-Content $Reglage -Raw -Encoding UTF8 | ConvertFrom-Json
-          foreach ($k in @("hybride","id","outil","auteur","verifier","langue","horodater","tsa","nettoyer","tdm","licence","sections")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
+          foreach ($k in @("hybride","id","outil","auteur","verifier","langue","horodater","tsa","nettoyer","tdm","licence","sections","suffixe")) { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {}
 }
 $global:Langue = if ($cfg.langue -eq "fr") { "fr" } else { "en" }
 
@@ -102,6 +102,24 @@ function Champ($valeur, $y, $max) {
     $pMarquage.Controls.AddRange(@($l, $t)); return @($l, $t)
 }
 $lId, $tId         = Champ $cfg.id 32 8
+$tId.Anchor = "Top,Left"; $tId.Width = 110
+# Texte ajouté à la fin du nom de la copie (vide dans les réglages = texte par défaut de la langue)
+$lSuffixe = New-Object System.Windows.Forms.Label
+$lSuffixe.Location = Point 340 35; $lSuffixe.AutoSize = $true
+$tSuffixe = New-Object System.Windows.Forms.TextBox
+$tSuffixe.Location = Point 500 32; $tSuffixe.Size = Taille 150 25; $tSuffixe.MaxLength = 40
+$lExemple = New-Object System.Windows.Forms.Label
+$lExemple.Location = Point 660 35; $lExemple.Size = Taille 195 20; $lExemple.AutoEllipsis = $true
+$lExemple.ForeColor = [System.Drawing.Color]::DimGray
+$pMarquage.Controls.AddRange(@($lSuffixe, $tSuffixe, $lExemple))
+function Suffixe-Defaut { L "_marque" "_marked" }
+function Suffixe-Choisi { if ($tSuffixe.Text.Trim()) { $tSuffixe.Text.Trim() } else { Suffixe-Defaut } }
+$tSuffixe.Add_TextChanged({
+    # caractères interdits dans un nom de fichier Windows : retirés aussitôt
+    $propre = $tSuffixe.Text -replace '[<>:"/\\|?*\x00-\x1f]', ''
+    if ($propre -ne $tSuffixe.Text) { $tSuffixe.Text = $propre; $tSuffixe.SelectionStart = $propre.Length; return }
+    $lExemple.Text = "→ photo$(Suffixe-Choisi).png" })
+$tSuffixe.Add_Leave({ $tSuffixe.Text = Suffixe-Choisi })
 $lOutil, $tOutil   = Champ $cfg.outil 61 0
 $lAuteur, $tAuteur = Champ $cfg.auteur 90 0
 
@@ -212,7 +230,7 @@ foreach ($b in @($bChoisir, $bVerifierFichier, $bOuvrir, $bVider)) { $b.Left = $
 function Maj-Entetes {
     $aucune = L "aucune licence" "no license"
     $resumes = @{
-        marquage   = "$(if ($rHyb.Checked) { $rHyb.Text } else { $rGen.Text }) | $($tId.Text) | $($tOutil.Text) | $($tAuteur.Text)"
+        marquage   = "$(if ($rHyb.Checked) { $rHyb.Text } else { $rGen.Text }) | $($tId.Text) | $(Suffixe-Choisi) | $($tOutil.Text) | $($tAuteur.Text)"
         signature  = $lSig.Text
         droits     = "$(if ($chkNettoyer.Checked) { L "réglages IA retirés" "AI settings removed" } else { L "réglages IA conservés" "AI settings kept" }) | $(L "TDM :" "TDM:") $("$($cTdm.SelectedItem)".ToLower()) | " +
                      "$(if ($global:ChoixLicence) { ("$($cLicence.SelectedItem)" -split ' - ')[0] } else { $aucune })"
@@ -341,6 +359,9 @@ function Appliquer-Langue {
     $rGen.Text        = L "Entièrement généré par IA" "Fully AI-generated"
     $rHyb.Text        = L "Hybride (humain + IA)" "Hybrid (human + AI)"
     $lId.Text         = L "Identifiant caché (8 car. max)" "Hidden identifier (8 chars max)"
+    $lSuffixe.Text    = L "Ajouté au nom du fichier" "Added to the file name"
+    # texte par défaut : suit la langue ; texte choisi : gardé tel quel
+    if ($tSuffixe.Text -in "", "_marque", "_marked") { $tSuffixe.Text = if ($cfg.suffixe) { $cfg.suffixe; $cfg.suffixe = "" } else { Suffixe-Defaut } }
     $lOutil.Text      = L "Outil / modèle utilisé" "Tool / model used"
     $lAuteur.Text     = L "Auteur" "Author"
     $bSig.Text        = L "Gérer la signature..." "Manage signature..."
@@ -354,9 +375,9 @@ function Appliquer-Langue {
                  (L "Données IA et droits" "AI data and rights"))
     for ($i = 0; $i -lt 7; $i++) { $grille.Columns[$i].HeaderText = $entetes[$i] }
     $info.Text = L ("Un fichier déjà marqué n'est jamais modifié : son marquage ne peut être ni remplacé ni retiré. " +
-                    "Les originaux restent intacts : une copie « _marque » est créée à côté. Marquez après l'export final.") `
+                    "Les originaux restent intacts : une copie est créée à côté. Marquez après l'export final.") `
                    ("An already marked file is never modified: its mark can be neither replaced nor removed. " +
-                    "Originals stay untouched: a copy '_marked' is created next to them. Mark after the final export.")
+                    "Originals stay untouched: a copy is created next to them. Mark after the final export.")
     Maj-Licence
     Maj-Entetes
 }
@@ -367,6 +388,7 @@ function Sauver-Reglages {
     @{ hybride = $rHyb.Checked; id = $tId.Text; outil = $tOutil.Text; auteur = $tAuteur.Text
        verifier = $rVerifier.Checked; langue = $global:Langue; horodater = $chkHorodater.Checked; tsa = @($cfg.tsa)
        nettoyer = $chkNettoyer.Checked; tdm = $codesTdm[$global:ChoixTdm]; licence = $codesLicence[$global:ChoixLicence]
+       suffixe = $(if ((Suffixe-Choisi) -eq (Suffixe-Defaut)) { "" } else { Suffixe-Choisi })
        sections = @($sections.Keys | Where-Object { $sections[$_].ouverte }) } |
         ConvertTo-Json | Set-Content $Reglage -Encoding UTF8
 }
@@ -455,6 +477,7 @@ function Traiter($fichiers, $verifSeule) {
     if ($chkNettoyer.Checked) { $arg += "--nettoyer" }
     if ($global:ChoixTdm -gt 0) { $arg += @("--tdm", $codesTdm[$global:ChoixTdm]) }
     if ($global:ChoixLicence -gt 0) { $arg += @("--licence", $codesLicence[$global:ChoixLicence]) }
+    $arg += Citer "--suffixe=$(Suffixe-Choisi)"
     $arg += @("--tsa", (Citer (@($cfg.tsa) -join ";")))
     $arg += @("--id", (Citer $tId.Text), "--outil", (Citer $tOutil.Text), "--auteur", (Citer $tAuteur.Text))
 

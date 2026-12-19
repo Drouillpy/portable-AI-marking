@@ -40,6 +40,7 @@ Usage :
                        [--verifier-seulement] [--horodater] [--tsa URL1;URL2]
                        [--nettoyer] [--tdm autoriser|interdire]
                        [--licence by|by-sa|by-nc|by-nc-sa|by-nd|by-nc-nd|cc0]
+                       [--suffixe=_marked]   (text added to the file name)
 
 Each result is also emitted as a "@@{json}" line read by the window.
 """
@@ -478,12 +479,20 @@ def detail(v):
 
 # ---------------------------------------------------------------- Marquage
 
+_suffixe = SUFFIXE   # texte ajoute au nom, reglable avec --suffixe
+
+
+def nettoyer_suffixe(texte):
+    """Retire les caracteres interdits par Windows ; vide = texte par defaut."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", texte).strip()[:40] or SUFFIXE
+
+
 def nom_libre(dossier, stem, suffix):
     """Nom de sortie qui n'ecrase jamais un fichier existant (deja marque peut-etre)."""
-    sortie = dossier / f"{stem}{SUFFIXE}{suffix}"
+    sortie = dossier / f"{stem}{_suffixe}{suffix}"
     n = 2
     while sortie.exists():
-        sortie = dossier / f"{stem}{SUFFIXE}_{n}{suffix}"
+        sortie = dossier / f"{stem}{_suffixe}_{n}{suffix}"
         n += 1
     return sortie
 
@@ -643,9 +652,12 @@ def main():
     p.add_argument("--horodater", action="store_true")
     p.add_argument("--tsa", default="")
     p.add_argument("--nettoyer", action="store_true")
+    p.add_argument("--suffixe", default="")
     p.add_argument("--tdm", default="", choices=["", *droits.TDM])
     p.add_argument("--licence", default="", choices=["", *droits.LICENCES])
     a = p.parse_args()
+    global _suffixe
+    _suffixe = nettoyer_suffixe(a.suffixe)
 
     for outil in ("exiftool", "c2patool"):
         if shutil.which(outil) is None:
