@@ -35,6 +35,13 @@ jobs:
           cat outils_mac/journal_fenetre.txt
           pgrep -fl app/fenetre.py
         working-directory: "Kit été"
+      - name: Captures en petit
+        run: |
+          for n in fenetre_fr application; do
+            sips -s format jpeg -s formatOptions 45 --resampleWidth 1000 essais_mac/$n.png --out /tmp/$n.jpg >/dev/null
+            base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 50000 | awk -v n=$n '{print "::notice title=" n "-" NR "::" $0}'
+          done
+        working-directory: "Kit été"
       - uses: actions/upload-artifact@v5
         if: always()
         with:
