@@ -313,7 +313,7 @@ class Fenetre:
         self.signature = ("", GRIS)
         self.construire()
         self.appliquer_langue()
-        hauteur = min(940, r.winfo_screenheight() - 90)
+        hauteur = min(940, r.winfo_screenheight() - (170 if MAC else 90))  # place pour le Dock du Mac
         r.geometry(f"960x{hauteur}+{max(0, (r.winfo_screenwidth() - 960) // 2)}+30")
         r.minsize(920, min(740, hauteur))
         self.disposer()
