@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -25,6 +26,13 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 RACINE = APP.parent
 OUTILS = RACINE / "outils_mac"
+
+# Utilisee si GitHub refuse de donner la liste des versions (limite de demandes par adresse Internet)
+C2PATOOL_SECOURS = {
+    "name": "c2patool-v0.27.23-universal-apple-darwin.zip",
+    "browser_download_url": "https://github.com/contentauth/c2pa-rs/releases/download/c2patool-v0.27.23/"
+                            "c2patool-v0.27.23-universal-apple-darwin.zip",
+    "digest": "sha256:380647e657ed16bb7e61982bd52f6c0b49a1cd92f09dbef49febd0f4c439a673"}
 
 LANCEUR = '''
 on lancer(arguments)
@@ -59,8 +67,15 @@ def telecharger(url, agent="kit-marquage"):
     import certifi
     contexte = ssl.create_default_context(cafile=certifi.where())
     demande = urllib.request.Request(url, headers={"User-Agent": agent})
-    with urllib.request.urlopen(demande, timeout=120, context=contexte) as r:
-        return r.read()
+    for essai in (1, 2, 3):
+        try:
+            with urllib.request.urlopen(demande, timeout=120, context=contexte) as r:
+                return r.read()
+        except OSError as e:  # coupure, serveur occupe
+            if essai == 3:
+                raise
+            print(f"  {e} : nouvel essai / retrying...", flush=True)
+            time.sleep(5 * essai)
 
 
 def bibliotheques():
@@ -110,11 +125,12 @@ def c2patool():
     if (OUTILS / "c2patool").exists():
         print("Deja present / already present.")
         return
-    versions = json.loads(telecharger("https://api.github.com/repos/contentauth/c2pa-rs/releases?per_page=60"))
+    try:
+        versions = json.loads(telecharger("https://api.github.com/repos/contentauth/c2pa-rs/releases?per_page=60"))
+    except (OSError, ValueError):
+        versions = []
     fichier = next((f for v in versions if v["tag_name"].startswith("c2patool") and not v["prerelease"]
-                    for f in v["assets"] if f["name"].endswith("universal-apple-darwin.zip")), None)
-    if not fichier:
-        sys.exit("c2patool pour Mac introuvable / no Mac c2patool found on GitHub.")
+                    for f in v["assets"] if f["name"].endswith("universal-apple-darwin.zip")), C2PATOOL_SECOURS)
     print("Version :", fichier["name"], flush=True)
     donnees = telecharger(fichier["browser_download_url"])
     attendu = fichier.get("digest") or ""

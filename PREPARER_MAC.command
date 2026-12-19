@@ -5,8 +5,6 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="3.12.16"
-DATE="20261215"
 PY="python_mac/bin/python3.12"
 
 MODE="$1"
@@ -21,19 +19,20 @@ if [ "$MODE" != "--complet" ] && [ "$MODE" != "--leger" ]; then
     esac
 fi
 
-echo; echo "=== 1/6 Portable Python / Python portable $VERSION ==="
+echo; echo "=== 1/6 Portable Python / Python portable ==="
 if [ ! -x "$PY" ]; then
     # puce du Mac (exacte meme si le Terminal tourne sous Rosetta)
     if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then
-        PUCE="aarch64"
+        PUCE="aarch64"; VERSION="3.12.16"; DATE="20261215"
         EMPREINTE="608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"
     else
-        PUCE="x86_64"
-        EMPREINTE="c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995"
+        # derniere version avec Tk 8.6 : le glisser-deposer (tkdnd) n'existe pas pour Intel avec Tk 9
+        PUCE="x86_64"; VERSION="3.12.12"; DATE="20251217"
+        EMPREINTE="ad40de018063d74bdd77d969d780c98613694efed8f3d9e92f0ec78e1a190042"
     fi
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
-    curl -fL --progress-bar -o "$TMP/python.tar.gz" \
+    curl -fL --retry 3 --progress-bar -o "$TMP/python.tar.gz" \
         "https://github.com/astral-sh/python-build-standalone/releases/download/$DATE/cpython-$VERSION%2B$DATE-$PUCE-apple-darwin-install_only_stripped.tar.gz"
     echo "$EMPREINTE  $TMP/python.tar.gz" | shasum -a 256 -c -
     mkdir -p python_mac

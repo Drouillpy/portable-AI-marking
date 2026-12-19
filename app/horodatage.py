@@ -120,17 +120,24 @@ def _commande_openssl(nom, url):
     if "digicert" in u and sys.platform == "darwin":
         export = ("security find-certificate -c \"DigiCert Trusted Root G4\" -p "
                   "/System/Library/Keychains/SystemRootCertificates.keychain > DigiCertTrustedRootG4.pem")
+        # l'OpenSSL de macOS ne lit pas lui-meme les certificats joints au jeton
+        chaine = (f"openssl ts -reply -in \"{nom}.tsr\" -token_out | "
+                  "openssl pkcs7 -inform DER -print_certs -out chaine.pem")
         return T(
             ["  - avec OpenSSL (present sur Mac) et le certificat racine DigiCert Trusted Root G4,",
              "    deja present dans macOS. Dans le Terminal, 1) l'exporter :",
              f"    {export}",
-             "    2) Verifier :",
-             f"    {verif} -CAfile DigiCertTrustedRootG4.pem"],
+             "    2) Extraire les certificats intermediaires du jeton :",
+             f"    {chaine}",
+             "    3) Verifier :",
+             f"    {verif} -CAfile DigiCertTrustedRootG4.pem -untrusted chaine.pem"],
             ["  - with OpenSSL (included in macOS) and the DigiCert Trusted Root G4 root",
              "    certificate, already in macOS. In the Terminal, 1) export it:",
              f"    {export}",
-             "    2) Check:",
-             f"    {verif} -CAfile DigiCertTrustedRootG4.pem"])
+             "    2) Extract the intermediate certificates from the token:",
+             f"    {chaine}",
+             "    3) Check:",
+             f"    {verif} -CAfile DigiCertTrustedRootG4.pem -untrusted chaine.pem"])
     if "digicert" in u:
         export = ("Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -like "
                   "'CN=DigiCert Trusted Root G4,*' | ForEach-Object { '-----BEGIN CERTIFICATE-----'; "

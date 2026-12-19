@@ -103,7 +103,8 @@ To check a token without the kit, use OpenSSL (shipped with Git for Windows) and
 
   ```
   security find-certificate -c "DigiCert Trusted Root G4" -p /System/Library/Keychains/SystemRootCertificates.keychain > DigiCertTrustedRootG4.pem
-  openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile DigiCertTrustedRootG4.pem
+  openssl ts -reply -in "name_marked.ext.tsr" -token_out | openssl pkcs7 -inform DER -print_certs -out chaine.pem
+  openssl ts -verify -data "name_marked.ext" -in "name_marked.ext.tsr" -CAfile DigiCertTrustedRootG4.pem -untrusted chaine.pem
   ```
 
 - **FreeTSA**: download `https://freetsa.org/files/cacert.pem` and `https://freetsa.org/files/tsa.crt`, then:

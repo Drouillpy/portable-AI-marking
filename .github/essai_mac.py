@@ -71,9 +71,12 @@ verifier("deja marque refuse", all(x["statut"] == "deja_marque" for x in moteur(
 # la commande OpenSSL de la fiche d'horodatage doit marcher telle quelle
 fiche = Path(str(marques[0]) + ".horodatage.txt").read_text(encoding="utf-8")
 commandes = [x.strip() for x in fiche.splitlines() if x.strip().startswith(("security ", "openssl "))]
+# avec l'OpenSSL du PATH, puis celui livre avec macOS (LibreSSL)
+commandes += [c.replace("openssl ", "/usr/bin/openssl ") for c in commandes if c.startswith("openssl ")]
+verifier("fiche complete", len(commandes) == 5)
 for c in commandes:
     o = subprocess.run(c, shell=True, cwd=D, capture_output=True, text=True)
-    verifier("fiche : " + c[:40], o.returncode == 0, (o.stdout + o.stderr).strip()[-200:])
+    verifier("fiche : " + c[:30], o.returncode == 0, (o.stdout + o.stderr).strip()[-200:])
 
 # fenetre
 F.REGLAGES = D / "reglages_essai.json"
