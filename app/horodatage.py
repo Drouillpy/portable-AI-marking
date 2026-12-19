@@ -164,7 +164,7 @@ def ecrire_resume(chemin, txt, sha, date, url):
          "Il ne prouve pas qui est l'auteur, ni que l'oeuvre est originale.",
          "",
          "Verifier :",
-         "  - avec le kit : MARQUAGE.bat, bouton \"Verifier un fichier...\" ;"],
+         "  - avec le kit : Launch the tagging app.bat, bouton \"Verifier un fichier...\" ;"],
         ["TIMESTAMP PROOF (RFC 3161)",
          "",
          f"File         : {nom}",
@@ -178,7 +178,7 @@ def ecrire_resume(chemin, txt, sha, date, url):
          "It does not prove who the author is, nor that the work is original.",
          "",
          "Check:",
-         "  - with the kit: MARQUAGE.bat, \"Check a file...\" button;"])
+         "  - with the kit: Launch the tagging app.bat, \"Check a file...\" button;"])
     lignes += _commande_openssl(nom, url)
     # write_text convertit deja "\n" en fin de ligne Windows
     txt.write_text("\n".join(lignes) + "\n", encoding="utf-8")

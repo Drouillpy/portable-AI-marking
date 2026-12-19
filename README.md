@@ -42,11 +42,11 @@ Double-click a row for details (signer, declared tool, source type). The **Check
 
 1. Download or clone this repository onto a USB stick or into a folder.
 2. On a PC with Internet, run once:
-   - `1_PREPARER_LA_CLE.bat`: full version, with watermark (about 1.2 GB);
-   - or `1b_PREPARER_VERSION_LEGERE.bat`: without TrustMark watermark (about 100 MB).
+   - `1_prepare the file.bat`: full version, with watermark (about 1.2 GB);
+   - or `1_prepare the file_light.bat`: without TrustMark watermark (about 100 MB).
 
    The script downloads into the kit's folder: the official portable Python, the libraries, ExifTool, c2patool and the official C2PA trust list. Nothing is installed on Windows.
-3. Run `MARQUAGE.bat`, then drop your files in the blue area (or onto the `.bat` icon).
+3. Run `Launch the tagging app.bat`, then drop your files in the blue area (or onto the `.bat` icon).
 
 After setup, the kit works offline.
 
@@ -147,9 +147,9 @@ In FLAC files, the AI declaration, TDM and license are only in the C2PA manifest
 ## Folder contents
 
 ```
-MARQUAGE.bat                    opens the check / marking window
-1_PREPARER_LA_CLE.bat           full setup
-1b_PREPARER_VERSION_LEGERE.bat  setup without watermark
+Launch the tagging app.bat      opens the check / marking window
+1_prepare the file.bat          full setup
+1_prepare the file_light.bat    setup without watermark
 app/                            kit scripts (window, engine, certificates, timestamping, cleaning, rights, languages)
 certificats/                    certificates, private keys, trust lists (PROTECT)
 python/  outils/                created by the setup

@@ -99,4 +99,4 @@ Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 & "$Py\python.exe" --version
 
 Write-Host ""
-Write-Host "Kit pret. Lancez MARQUAGE.bat et glissez vos fichiers dans la fenetre." -ForegroundColor Green; Write-Host "Kit ready. Run MARQUAGE.bat and drop your files in the window." -ForegroundColor Green
+Write-Host "Kit pret. Lancez 'Launch the tagging app.bat' et glissez vos fichiers dans la fenetre." -ForegroundColor Green; Write-Host "Kit ready. Run 'Launch the tagging app.bat' and drop your files in the window." -ForegroundColor Green

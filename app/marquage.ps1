@@ -451,8 +451,8 @@ function Ajouter-Ligne($r) {
 
 function Kit-Non-Prepare {
     [System.Windows.Forms.MessageBox]::Show(
-        (L "Le kit n'est pas préparé.`r`nLancez d'abord 1_PREPARER_LA_CLE.bat (avec Internet)." `
-           "The kit is not prepared.`r`nFirst run 1_PREPARER_LA_CLE.bat (Internet required)."),
+        (L "Le kit n'est pas préparé.`r`nLancez d'abord « 1_prepare the file.bat » (avec Internet)." `
+           "The kit is not prepared.`r`nFirst run '1_prepare the file.bat' (Internet required)."),
         (L "Marquage IA" "AI Marking")) | Out-Null
 }
 
@@ -757,7 +757,7 @@ $grille.Add_CellDoubleClick({ param($s, $e)
         [System.Windows.Forms.MessageBox]::Show($grille.Rows[$e.RowIndex].Tag, (L "Détail de la vérification" "Check details")) | Out-Null } })
 $form.Add_FormClosing({ Sauver-Reglages })
 
-# Fichiers glissés directement sur MARQUAGE.bat
+# Fichiers glissés directement sur Launch the tagging app.bat
 $depart = @($args)
 if ($depart.Count -gt 0) { $form.Add_Shown({ Traiter $depart }) }
 
