@@ -35,7 +35,7 @@ Double-click a row for details (signer, declared tool, source type). The **Check
 | Mark | Files | Tool |
 |---|---|---|
 | TrustMark invisible watermark, survives compression | PNG, JPG, WEBP (full version only) | [TrustMark](https://github.com/adobe/trustmark) |
-| IPTC `DigitalSourceType` (AI-generated or hybrid) and author | images and MP4 / MOV videos (not WAV, MP3, FLAC) | [ExifTool](https://exiftool.org) |
+| IPTC `DigitalSourceType` (AI-generated or hybrid) and author | images, MP4 / MOV videos, MP3, WAV and M4A sounds (not FLAC) | [ExifTool](https://exiftool.org) |
 | C2PA signature | all supported formats | [c2patool](https://github.com/contentauth/c2pa-rs) |
 
 ## Installation
@@ -108,7 +108,7 @@ Generation tools write their settings inside the files: ComfyUI workflow and pro
 
 - **Kept**: EXIF (camera, date, orientation...), IPTC, XMP, author, title, color profile, transparency, ordinary comments.
 - **Removed**: fields named by a generation tool (`prompt`, `workflow`, `parameters`...) and any field whose content looks like generation settings, even in EXIF or in a video comment.
-- **Formats**: PNG, JPG, WEBP, MP4, MOV, M4A, MP3, FLAC, OGG, WAV. Others (WEBM, MKV) cannot be cleaned: the result is then "incomplete marking".
+- **Formats**: PNG, JPG, WEBP, MP4, MOV, M4A, MP3, FLAC, WAV. Other formats (WEBM, MKV, OGG, AIFF, AAC...) cannot be marked: the kit says so and creates no copy.
 - The final check searches the marked file again. Box not ticked: production data is kept, and the table shows it with a warning sign.
 - The kit does not change the file **name**. If it contains a prompt or a seed, the log says so: rename the original first.
 - The "Tool / model used" field is still declared in the C2PA signature, and the IPTC fields about AI are kept.
@@ -128,7 +128,7 @@ CC BY, BY-SA, BY-NC, BY-NC-SA, BY-ND, BY-NC-ND (4.0) or CC0 1.0, written in XMP 
 - A CC license already allows copying under its conditions: combining it with *Prohibited* data mining is debatable, and the kit warns about it.
 - Content generated entirely by AI may not be protected by copyright, depending on the country. A CC license then has little or no effect.
 
-For formats ExifTool cannot write (WAV, MP3, FLAC), TDM and license are only in the C2PA manifest.
+In FLAC files, the AI declaration, TDM and license are only in the C2PA manifest.
 
 ## Security
 

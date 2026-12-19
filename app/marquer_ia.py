@@ -87,6 +87,8 @@ LIBELLES_IPTC = {
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
 SUFFIXE = T("_marque", "_marked")
+# Formats ou ni ExifTool ni le kit ne savent ecrire la declaration IPTC
+SANS_IPTC = {".flac", ".ogg", ".opus", ".aac", ".aiff", ".aif", ".webm", ".mkv"}
 
 _trustmark = None
 
@@ -220,6 +222,9 @@ def verifier_iptc(fichier):
     valeurs = [str(v) for k, v in donnees.items() if k.endswith(":DigitalSourceType")]
     auteurs = [str(v) for k, v in donnees.items() if k.endswith(":Creator")]
     tdm, licence = droits.lire_exif(donnees)
+    if not valeurs and fichier.suffix.lower() in SANS_IPTC:
+        return {"etat": "na", "texte": T("impossible dans ce format (voir C2PA)", "not possible in this format (see C2PA)"),
+                "tdm": tdm, "licence": licence}
     if not valeurs:
         return {"etat": "absent", "texte": T("absent", "absent"), "tdm": tdm, "licence": licence}
     texte = libelle_iptc(valeurs[0])
@@ -228,12 +233,31 @@ def verifier_iptc(fichier):
     return {"etat": "present", "texte": texte, "valeur": valeurs[0], "tdm": tdm, "licence": licence}
 
 
+def poser_xmp_audio(fichier, args):
+    """MP3, WAV : ExifTool prepare le XMP (en gardant l'existant), le kit le place dans le fichier."""
+    with tempfile.TemporaryDirectory() as tmp:
+        xmp = Path(tmp) / "a.xmp"
+        exiftool("-m", "-TagsFromFile", fichier, "-XMP:all", "-o", xmp)
+        r = exiftool(*args, xmp) if xmp.exists() else exiftool(*args[1:], "-o", xmp)
+        if r.returncode == 0:
+            nettoyage.ecrire_xmp_audio(fichier, xmp.read_bytes())
+    return r
+
+
 def poser_iptc(fichier, source_type, auteur, tdm="", licence=""):
+    ext = fichier.suffix.lower()
+    if ext in SANS_IPTC:
+        log(T("  [info] IPTC impossible dans ce format : la declaration IA est dans la signature C2PA",
+              "  [info] IPTC not possible in this format: the AI declaration is in the C2PA signature"))
+        return False
     args = ["-overwrite_original", f"-XMP-iptcExt:DigitalSourceType={source_type}"]
     if auteur:
         args.append(f"-XMP-dc:Creator={auteur}")
     args += droits.options_exiftool(tdm, licence, auteur)
-    r = exiftool(*args, fichier)
+    if ext in {".mp3", ".wav"}:
+        r = poser_xmp_audio(fichier, args)
+    else:
+        r = exiftool(*args, fichier)
     if r.returncode == 0:
         log(T("  Metadonnee IPTC : ecrite", "  IPTC metadata: written"))
         return True
@@ -550,6 +574,13 @@ def traiter(chemin, a, source_type, identifiant, dossier):
     tsa = horodatage.services(a.tsa) if a.horodater else None
     sortie, attendu = marquer(chemin, dossier, source_type, identifiant, a.outil, a.auteur, tsa,
                               a.nettoyer, a.tdm, a.licence)
+    if not (attendu["trustmark"] or attendu["iptc"] or attendu["c2pa"]):
+        sortie.unlink()  # copie creee ci-dessus : ne pas laisser un "_marque" sans aucun marquage
+        raise RuntimeError(T(
+            f"format {chemin.suffix} non pris en charge : aucun marquage possible, aucune copie creee. "
+            "Exportez en WAV, MP3, M4A ou FLAC pour un son, en MP4 ou MOV pour une video.",
+            f"{chemin.suffix} format not supported: no mark possible, no copy created. "
+            "Export to WAV, MP3, M4A or FLAC for a sound, to MP4 or MOV for a video."))
     if a.nettoyer and re.search(r"seed[ _-]?\d{3,}|\d{6,}.*[A-Za-z]+[ _][A-Za-z]+[ _][A-Za-z]+[ _][A-Za-z]+", chemin.stem, re.IGNORECASE):
         log(T("  [attention] Le NOM du fichier semble contenir un prompt ou une seed : renommez l'original avant\n"
               "      de le marquer si vous ne voulez pas les diffuser.",

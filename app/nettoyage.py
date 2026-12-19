@@ -172,8 +172,37 @@ def _assembler_riff(blocs):
     return b"".join(t + struct.pack("<I", len(c)) + c + (b"\0" if len(c) & 1 else b"") for t, c in blocs)
 
 
+# blocs standard, jamais retires en entier (son, reperes, infos de diffusion, XMP, ID3, C2PA)
+BLOCS_WAV = (b"fmt ", b"data", b"fact", b"cue ", b"smpl", b"inst", b"PEAK", b"bext", b"iXML",
+             b"_PMX", b"id3 ", b"ID3 ", b"C2PA")
+
+
+def ecrire_xmp_audio(fichier, xmp):
+    """Place un paquet XMP dans un MP3 (ID3, cadre PRIV "XMP") ou un WAV (bloc "_PMX"),
+    emplacements prevus par la norme XMP et qu'ExifTool sait lire mais pas ecrire."""
+    if Path(fichier).suffix.lower() == ".mp3":
+        from mutagen.id3 import ID3, PRIV, ID3NoHeaderError
+        try:
+            tags = ID3(fichier)
+        except ID3NoHeaderError:
+            tags = ID3()
+        for cadre in tags.getall("PRIV"):
+            if cadre.owner == "XMP":
+                del tags[cadre.HashKey]
+        tags.add(PRIV(owner="XMP", data=xmp))
+        tags.save(fichier, v2_version=tags.version[1] if tags.version[1] in (3, 4) else 3)
+        return
+    d = Path(fichier).read_bytes()
+    if d[:4] != b"RIFF" or d[8:12] != b"WAVE":
+        raise ValueError("WAV")
+    blocs = [b for b in _blocs_riff(d, 12, len(d)) if b[0] != b"_PMX"] + [(b"_PMX", xmp)]
+    corps = b"WAVE" + _assembler_riff(blocs)
+    Path(fichier).write_bytes(b"RIFF" + struct.pack("<I", len(corps)) + corps)
+
+
 def _wav(fichier, retirer):
-    """Champs LIST/INFO d'un WAV. Renvoie les noms trouves (et les retire si demande)."""
+    """Champs LIST/INFO et blocs propres aux outils ("json" de WanGP) d'un WAV.
+    Renvoie les noms trouves (et les retire si demande)."""
     d = Path(fichier).read_bytes()
     if d[:4] != b"RIFF" or d[8:12] != b"WAVE":
         return []
@@ -189,6 +218,10 @@ def _wav(fichier, retirer):
             if not gardes:
                 continue
             c = b"INFO" + _assembler_riff(gardes)
+        elif t not in BLOCS_WAV and len(c) < 20_000_000 and \
+                contenu_production(c.decode("utf-8", errors="replace")):
+            trouves.append("RIFF:" + t.decode("latin-1").strip())
+            continue
         sortie.append((t, c))
     if trouves and retirer:
         corps = b"WAVE" + _assembler_riff(sortie)
