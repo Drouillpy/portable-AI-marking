@@ -1,5 +1,5 @@
 """
-preparer_mac.py - Suite de PREPARER_MAC.command : bibliotheques et outils du kit pour macOS.
+preparer_mac.py - Suite de "1_prepare the file.command" : bibliotheques et outils du kit pour macOS.
 
 Tout est installe dans le dossier du kit (python_mac/ et outils_mac/) : rien
 n'est installe sur le Mac.
@@ -146,12 +146,12 @@ def c2patool():
 
 def application():
     """Petite application a double-cliquer (accepte aussi des fichiers deposes sur son icone)."""
-    cible = RACINE / "MARQUAGE_MAC.app"
+    cible = RACINE / "Launch the tagging app.app"
     if cible.exists():
         shutil.rmtree(cible)  # creee par ce script, refaite a chaque preparation
     r = subprocess.run(["osacompile", "-o", str(cible), "-e", LANCEUR], capture_output=True, text=True)
     if r.returncode != 0:
-        print("Application non creee : utilisez MARQUAGE_MAC.command / app not created: use MARQUAGE_MAC.command\n"
+        print("Application non creee : utilisez 'Launch the tagging app.command' / app not created: use 'Launch the tagging app.command'\n"
               + r.stderr.strip())
 
 
@@ -187,8 +187,8 @@ def main():
     if not leger and not avec_filigrane:
         print("\n[!] Le filigrane TrustMark n'a pas pu etre installe : les images seront marquees sans filigrane."
               "\n[!] The TrustMark watermark could not be installed: images will be marked without watermark.")
-    print("\nKit ready. Open MARQUAGE_MAC and drop your files in the window."
-          "\nKit pret. Ouvrez MARQUAGE_MAC et glissez vos fichiers dans la fenetre.")
+    print("\nKit ready. Open 'Launch the tagging app' and drop your files in the window."
+          "\nKit pret. Ouvrez 'Launch the tagging app' et glissez vos fichiers dans la fenetre.")
 
 
 if __name__ == "__main__":

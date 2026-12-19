@@ -661,7 +661,7 @@ def main():
 
     for outil in ("exiftool", "c2patool"):
         if shutil.which(outil) is None:
-            script = "PREPARER_MAC.command" if sys.platform == "darwin" else "1_PREPARER_LA_CLE.bat"
+            script = "'1_prepare the file.command'"
             sys.exit(T(f"[ERREUR] {outil} introuvable : relancez {script}",
                        f"[ERROR] {outil} not found: run {script} again"))
 

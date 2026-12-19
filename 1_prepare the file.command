@@ -1,23 +1,13 @@
 #!/bin/bash
 # Prepare le kit pour Mac (une seule fois, avec Internet) / prepares the kit for Mac (once, with Internet).
 # Tout est installe dans ce dossier : rien n'est installe sur le Mac.
-# Options : --complet (avec filigrane), --leger (sans filigrane). Sans option, le script pose la question.
+# Version complete, avec filigrane (environ 1 Go). Sans filigrane : "1_prepare the file_light.command".
 set -e
 cd "$(dirname "$0")"
 
 PY="python_mac/bin/python3.12"
 
 MODE="$1"
-if [ "$MODE" != "--complet" ] && [ "$MODE" != "--leger" ]; then
-    echo "1 = Full version, with invisible watermark on images / version complete, avec filigrane (about 1 GB)"
-    echo "2 = Light version, without watermark / version legere, sans filigrane (about 200 MB)"
-    read -r -p "1 or / ou 2 ? " REPONSE
-    case "$REPONSE" in
-        1) MODE="--complet" ;;
-        2) MODE="--leger" ;;
-        *) echo "Cancelled / annule."; exit 1 ;;
-    esac
-fi
 
 echo; echo "=== 1/6 Portable Python / Python portable ==="
 if [ ! -x "$PY" ]; then
