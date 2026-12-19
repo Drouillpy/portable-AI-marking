@@ -4,8 +4,8 @@
 cd "$(dirname "$0")" || exit 1
 PY="./python_mac/bin/python3.12"
 if [ ! -x "$PY" ]; then
-    echo "The kit is not prepared. First run '1_prepare the file.command' (Internet required)."
-    echo "Le kit n'est pas prepare. Lancez d'abord '1_prepare the file.command' (avec Internet)."
+    echo "The kit is not prepared. First run '1_prepare the folder.command' (Internet required)."
+    echo "Le kit n'est pas prepare. Lancez d'abord '1_prepare the folder.command' (avec Internet)."
     exit 1
 fi
 exec "$PY" app/fenetre.py "$@"

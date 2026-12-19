@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepare le kit pour Mac (une seule fois, avec Internet) / prepares the kit for Mac (once, with Internet).
 # Tout est installe dans ce dossier : rien n'est installe sur le Mac.
-# Version complete, avec filigrane (environ 1 Go). Sans filigrane : "1_prepare the file_light.command".
+# Version complete, avec filigrane (environ 1 Go). Sans filigrane : "1_prepare the folder_light.command".
 set -e
 cd "$(dirname "$0")"
 

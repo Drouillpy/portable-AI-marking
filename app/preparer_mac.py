@@ -1,5 +1,5 @@
 """
-preparer_mac.py - Suite de "1_prepare the file.command" : bibliotheques et outils du kit pour macOS.
+preparer_mac.py - Suite de "1_prepare the folder.command" : bibliotheques et outils du kit pour macOS.
 
 Tout est installe dans le dossier du kit (python_mac/ et outils_mac/) : rien
 n'est installe sur le Mac.

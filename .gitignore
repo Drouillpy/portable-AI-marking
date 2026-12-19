@@ -1,4 +1,4 @@
-# Telecharges par 1_prepare the file.command (trop lourds pour git)
+# Telecharges par 1_prepare the folder.command (trop lourds pour git)
 
 # Certificats et CLES PRIVEES : ne jamais publier
 certificats/
@@ -17,7 +17,7 @@ __pycache__/
 *_marked.*
 *_marked_*.*
 
-# Version Mac (cree par 1_prepare the file.command)
+# Version Mac (cree par 1_prepare the folder.command)
 python_mac/
 outils_mac/
 Launch the tagging app.app/

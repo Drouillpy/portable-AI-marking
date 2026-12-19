@@ -661,7 +661,7 @@ def main():
 
     for outil in ("exiftool", "c2patool"):
         if shutil.which(outil) is None:
-            script = "'1_prepare the file.command'"
+            script = "'1_prepare the folder.command'"
             sys.exit(T(f"[ERREUR] {outil} introuvable : relancez {script}",
                        f"[ERROR] {outil} not found: run {script} again"))
 

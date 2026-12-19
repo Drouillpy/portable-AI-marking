@@ -22,7 +22,7 @@ jobs:
         with:
           path: "Kit été"   # espace et accent volontaires / space and accent on purpose
       - name: Preparation
-        run: bash .github/annoter.sh "./1_prepare the file${{ matrix.mode == '--leger' && '_light' || '' }}.command"
+        run: bash .github/annoter.sh "./1_prepare the folder${{ matrix.mode == '--leger' && '_light' || '' }}.command"
         working-directory: "Kit été"
       - name: Essais
         run: bash .github/annoter.sh ./python_mac/bin/python3.12 .github/essai_mac.py ${{ matrix.mode }}

@@ -46,11 +46,11 @@ For Apple Silicon and Intel Macs. The full version needs macOS 14 or later on Ap
 
 1. Download or clone the `mac` branch into a folder.
 2. With Internet, run once:
-   - `1_prepare the file.command`: full version, with watermark (about 1 GB);
-   - or `1_prepare the file_light.command`: without TrustMark watermark (about 200 MB).
+   - `1_prepare the folder.command`: full version, with watermark (about 1 GB);
+   - or `1_prepare the folder_light.command`: without TrustMark watermark (about 200 MB).
 
    These scripts are not signed by Apple, so macOS may refuse to open the file downloaded from GitHub. Two ways around it:
-   - open **Terminal**, type `bash ` (with a space), drop `1_prepare the file.command` onto the window, press Enter;
+   - open **Terminal**, type `bash ` (with a space), drop `1_prepare the folder.command` onto the window, press Enter;
    - or, after the refusal: **System Settings > Privacy & Security > Open Anyway**.
 3. Open `Launch the tagging app.app`, created by the setup, then drop your files in the blue area (or onto the app's icon). If the app does not open, `Launch the tagging app.command` opens the same window and shows any error in Terminal.
 
@@ -158,9 +158,9 @@ In FLAC files, the AI declaration, TDM and license are only in the C2PA manifest
 ```
 app/                            kit scripts (window, engine, certificates, timestamping, cleaning, rights, languages)
 certificats/                    certificates, private keys, trust lists (PROTECT)
-1_prepare the file.command      full setup
-1_prepare the file_light.command  setup without watermark
-Launch the tagging app.app / .command  opens the window (the app is created by the setup)
+1_prepare the folder.command        full setup
+1_prepare the folder_light.command  setup without watermark
+Launch the tagging app.app / .command    opens the window (the app is created by the setup)
 python_mac/  outils_mac/        created by the setup
 ```
 
