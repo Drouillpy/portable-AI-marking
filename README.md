@@ -1,4 +1,4 @@
-# Portable AI marking kit v4 (Windows 10 / 11)
+# Portable AI marking kit v5 (Windows 10 / 11)
 
 A portable kit that **checks, then marks** images, videos and sounds made with AI, without installing anything on the PC. Everything stays in the kit's folder (a USB stick works).
 
@@ -33,7 +33,7 @@ Double-click a row for details (signer, declared tool, source type). The **Check
 | Mark | Files | Tool |
 |---|---|---|
 | TrustMark invisible watermark, survives compression | PNG, JPG, WEBP (full version only) | [TrustMark](https://github.com/adobe/trustmark) |
-| IPTC `DigitalSourceType` (AI-generated or hybrid) and author | most formats (not WAV) | [ExifTool](https://exiftool.org) |
+| IPTC `DigitalSourceType` (AI-generated or hybrid) and author | images and MP4 / MOV videos (not WAV, MP3, FLAC) | [ExifTool](https://exiftool.org) |
 | C2PA signature | all supported formats | [c2patool](https://github.com/contentauth/c2pa-rs) |
 
 ## Installation
@@ -94,6 +94,35 @@ To check a token without the kit, use OpenSSL (shipped with Git for Windows) and
 - A timestamp proves that a file existed at a date, **not** who its author is, nor that it is original.
 - Alternative in France: the e-Soleau envelope (INPI) to deposit a creation folder.
 
+## Privacy and rights (v5)
+
+### Remove AI workflow, prompts and settings
+
+Generation tools write their settings inside the files: ComfyUI workflow and prompt, Forge / A1111 parameters, WanGP settings, seeds, LoRA lists... With this box ticked, they are removed **from the marked copy**. The original keeps them.
+
+- **Kept**: EXIF (camera, date, orientation...), IPTC, XMP, author, title, color profile, transparency, ordinary comments.
+- **Removed**: fields named by a generation tool (`prompt`, `workflow`, `parameters`...) and any field whose content looks like generation settings, even in EXIF or in a video comment.
+- **Formats**: PNG, JPG, WEBP, MP4, MOV, M4A, MP3, FLAC, OGG, WAV. Others (WEBM, MKV) cannot be cleaned: the result is then "incomplete marking".
+- The final check searches the marked file again. Box not ticked: production data is kept, and the table shows it with a warning sign.
+- The kit does not change the file **name**. If it contains a prompt or a seed, the log says so: rename the original first.
+- The "Tool / model used" field is still declared in the C2PA signature, and the IPTC fields about AI are kept.
+
+### Data mining (TDM)
+
+*Not specified* writes nothing. *Allowed* or *Prohibited* covers text and data mining, AI training and generative AI training. It is written in XMP (`plus:DataMining`, PLUS / IPTC standard) and in the signed C2PA manifest (`cawg.training-mining`).
+
+*Prohibited* expresses a reservation of rights (in the EU: directive 2019/790, article 4). It is a statement, not a technical lock: it only works with tools that read and respect it.
+
+### Creative Commons license
+
+CC BY, BY-SA, BY-NC, BY-NC-SA, BY-ND, BY-NC-ND (4.0) or CC0 1.0, written in XMP (`cc:license`, `xmpRights:WebStatement`, `UsageTerms`) and in the signed C2PA manifest (`cawg.metadata`).
+
+- A CC license is **irrevocable** for people who already received the file. Use it only on content you have the rights to.
+- A CC license already allows copying under its conditions: combining it with *Prohibited* data mining is debatable, and the kit warns about it.
+- Content generated entirely by AI may not be protected by copyright, depending on the country. A CC license then has little or no effect.
+
+For formats ExifTool cannot write (WAV, MP3, FLAC), TDM and license are only in the C2PA manifest.
+
 ## Security
 
 - Private keys are stored **unencrypted** in the `certificats` folder. Anyone who copies them can sign in your name: do not lend the USB stick and never share this folder. To share, use only **Export my authority**.
@@ -114,7 +143,7 @@ To check a token without the kit, use OpenSSL (shipped with Git for Windows) and
 MARQUAGE.bat                    opens the check / marking window
 1_PREPARER_LA_CLE.bat           full setup
 1b_PREPARER_VERSION_LEGERE.bat  setup without watermark
-app/                            kit scripts (window, engine, certificates, timestamping, languages)
+app/                            kit scripts (window, engine, certificates, timestamping, cleaning, rights, languages)
 certificats/                    certificates, private keys, trust lists (PROTECT)
 python/  outils/                created by the setup
 ```

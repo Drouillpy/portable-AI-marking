@@ -36,9 +36,9 @@ if (-not (Test-Path "$Py\python.exe")) {
 # 2. Bibliotheques Python
 Etape "2/6 Bibliotheques Python / Python libraries"
 # pillow : images ; cryptography : certificats de signature C2PA (autorite maison, .p12)
-# asn1crypto : jetons d'horodatage RFC 3161 (.tsr)
-& "$Py\python.exe" -m pip install --no-warn-script-location --upgrade pillow cryptography asn1crypto
-if ($LASTEXITCODE -ne 0) { throw "Echec de l'installation de pillow / cryptography / asn1crypto - installation failed." }
+# asn1crypto : jetons d'horodatage RFC 3161 (.tsr) ; mutagen : donnees des fichiers MP3, FLAC, OGG
+& "$Py\python.exe" -m pip install --no-warn-script-location --upgrade pillow cryptography asn1crypto mutagen
+if ($LASTEXITCODE -ne 0) { throw "Echec de l'installation de pillow / cryptography / asn1crypto / mutagen - installation failed." }
 if (-not $SansFiligrane) {
     Write-Host "Installation de PyTorch (version processeur, environ 1 Go) / installing PyTorch (CPU, about 1 GB)..."
     & "$Py\python.exe" -m pip install --no-warn-script-location torch torchvision --index-url https://download.pytorch.org/whl/cpu

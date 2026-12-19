@@ -1,5 +1,5 @@
 """
-marquer_ia.py (portable kit v4) - Check, then mark AI content locally
+marquer_ia.py (portable kit v5) - Check, then mark AI content locally
 (verification puis marquage local des contenus IA).
 
 Messages are in English or French (see langue.py).
@@ -27,16 +27,26 @@ v4 - timestamping (optional, never blocking, see horodatage.py):
   given instead of a file is zipped (NameOfFolder_YYYY-MM-DD_HHMM.zip) and
   the zip is timestamped. The check also controls the .tsr token if present.
 
+v5:
+  --nettoyer : AI production data (workflow, prompt, seeds, settings) is
+  removed from the marked copy; EXIF, IPTC and the rest are kept
+  (see nettoyage.py).
+  --tdm, --licence : text and data mining allowed or prohibited, Creative
+  Commons license, written in XMP and in the C2PA manifest (see droits.py).
+
 Usage :
   python marquer_ia.py file1.png file2.mp4 FOLDER [--hybride] [--id XX-IA]
                        [--outil ComfyUI] [--auteur "Name"] [--dossier OUTPUT]
                        [--verifier-seulement] [--horodater] [--tsa URL1;URL2]
+                       [--nettoyer] [--tdm autoriser|interdire]
+                       [--licence by|by-sa|by-nc|by-nc-sa|by-nd|by-nc-nd|cc0]
 
 Each result is also emitted as a "@@{json}" line read by the window.
 """
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -46,7 +56,9 @@ from pathlib import Path
 # Le Python portable n'ajoute pas le dossier du script aux imports
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import certificats  # noqa: E402
+import droits  # noqa: E402
 import horodatage  # noqa: E402
+import nettoyage  # noqa: E402
 from langue import T  # noqa: E402
 
 IPTC = "http://cv.iptc.org/newscodes/digitalsourcetype/"
@@ -154,14 +166,38 @@ def poser_trustmark(entree, sortie, identifiant):
     if tm is None:
         shutil.copy2(entree, sortie)
         return False
-    image = Image.open(entree).convert("RGB")
-    marquee = tm.encode(image, identifiant, MODE="text")
+    source = Image.open(entree)
+    alpha = None
+    if sortie.suffix.lower() in {".png", ".webp"} and (
+            source.mode in ("RGBA", "LA", "PA") or "transparency" in source.info):
+        alpha = source.convert("RGBA").getchannel("A")
+    marquee = tm.encode(source.convert("RGB"), identifiant, MODE="text")
+    if alpha is not None:
+        marquee.putalpha(alpha)  # le filigrane ne touche pas a la transparence
     if sortie.suffix.lower() in {".jpg", ".jpeg"}:
         marquee.save(sortie, quality=95)
     else:
         marquee.save(sortie)
+    recopier_metadonnees(entree, sortie, icc=source.mode in ("RGB", "RGBA", "P", "PA"))
     log(T("  Filigrane TrustMark : pose", "  TrustMark watermark: added"))
     return True
+
+
+def recopier_metadonnees(source, cible, icc):
+    """Le filigrane reecrit l'image : on remet ensuite EXIF, IPTC, XMP, textes PNG et profil couleur."""
+    args = ["-overwrite_original", "-m", "-TagsFromFile", source, "-all:all"]
+    if icc:
+        args.append("-ICC_Profile")
+    r = exiftool(*args, cible)
+    if r.returncode != 0 and "Warning" not in r.stderr:
+        log(T("  [info] Metadonnees d'origine non recopiees : ", "  [info] Original metadata not copied: ")
+            + (r.stderr.strip().splitlines() or ["?"])[-1])
+    if cible.suffix.lower() == ".png":
+        # ExifTool a recopie les textes PNG qu'il connait : on repart des blocs exacts de l'original
+        nettoyage.ecrire_png(cible, [b for b in nettoyage.blocs_png(cible)
+                                     if b[0] not in nettoyage.BLOCS_TEXTE
+                                     or b[1].startswith(b"XML:com.adobe.xmp\0")])
+        nettoyage.recopier_textes_png(source, cible)
 
 
 # ---------------------------------------------------------------- IPTC
@@ -172,7 +208,8 @@ def libelle_iptc(valeur):
 
 
 def verifier_iptc(fichier):
-    r = exiftool("-j", "-G1", "-DigitalSourceType", "-Creator", fichier)
+    r = exiftool("-j", "-G1", "-DigitalSourceType", "-Creator", "-XMP-plus:DataMining#",
+                 "-XMP-cc:License", fichier)
     if r.returncode != 0 and not r.stdout.strip():
         msg = (r.stderr.strip().splitlines() or ["?"])[-1]
         return {"etat": "erreur", "texte": illisible(msg[:120])}
@@ -182,18 +219,20 @@ def verifier_iptc(fichier):
         return {"etat": "erreur", "texte": illisible()}
     valeurs = [str(v) for k, v in donnees.items() if k.endswith(":DigitalSourceType")]
     auteurs = [str(v) for k, v in donnees.items() if k.endswith(":Creator")]
+    tdm, licence = droits.lire_exif(donnees)
     if not valeurs:
-        return {"etat": "absent", "texte": T("absent", "absent")}
+        return {"etat": "absent", "texte": T("absent", "absent"), "tdm": tdm, "licence": licence}
     texte = libelle_iptc(valeurs[0])
     if auteurs:
         texte += T(f" - auteur : {auteurs[0]}", f" - author: {auteurs[0]}")
-    return {"etat": "present", "texte": texte, "valeur": valeurs[0]}
+    return {"etat": "present", "texte": texte, "valeur": valeurs[0], "tdm": tdm, "licence": licence}
 
 
-def poser_iptc(fichier, source_type, auteur):
+def poser_iptc(fichier, source_type, auteur, tdm="", licence=""):
     args = ["-overwrite_original", f"-XMP-iptcExt:DigitalSourceType={source_type}"]
     if auteur:
         args.append(f"-XMP-dc:Creator={auteur}")
+    args += droits.options_exiftool(tdm, licence, auteur)
     r = exiftool(*args, fichier)
     if r.returncode == 0:
         log(T("  Metadonnee IPTC : ecrite", "  IPTC metadata: written"))
@@ -287,7 +326,9 @@ def verifier_c2pa(fichier):
             confiance = T(f"{libelle} : {autorite}", f"{libelle}: {autorite}")
     else:
         texte = T("valide, signataire non reconnu", "valid, signer not recognized")
+    tdm, licence = droits.lire_c2pa(actif.get("assertions", []))
     return {
+        "tdm": tdm, "licence": licence,
         "etat": "present", "texte": texte, "validite": etat_validite,
         "signataire": signataire, "generateur": generateur, "agent": agents[0] if agents else "",
         "confiance": confiance,
@@ -307,11 +348,11 @@ def _signer_c2pa(entree, sortie, manifeste):
         Path(chemin).unlink(missing_ok=True)
 
 
-def poser_c2pa(entree, sortie, source_type, outil, tsa=None):
+def poser_c2pa(entree, sortie, source_type, outil, tsa=None, assertions=()):
     """Signe en C2PA. Avec tsa (liste d'URL), la signature est horodatee ;
     si aucun service ne repond, on signe sans horodatage (jamais bloquant)."""
     manifeste = {
-        "claim_generator": "Marquage IA portable v4",
+        "claim_generator": "Marquage IA portable v5",
         "assertions": [{
             "label": "c2pa.actions",
             "data": {"actions": [{
@@ -319,7 +360,7 @@ def poser_c2pa(entree, sortie, source_type, outil, tsa=None):
                 "digitalSourceType": source_type,
                 "softwareAgent": outil,
             }]},
-        }],
+        }, *assertions],
     }
     manifeste.update(certificats.options_signature())  # certificat maison ou charge
     manifeste.pop("ta_url", None)
@@ -347,6 +388,23 @@ def poser_c2pa(entree, sortie, source_type, outil, tsa=None):
 
 # ---------------------------------------------------------------- Verification
 
+def verifier_droits(fichier, iptc, c2pa):
+    """Donnees de production IA encore presentes, fouille TDM, licence."""
+    try:
+        production = nettoyage.chercher(fichier, exiftool)
+        erreur = ""
+    except Exception as e:
+        production, erreur = [], illisible(str(e)[:80])
+    tdm = iptc.get("tdm") or c2pa.get("tdm") or ""
+    licence = iptc.get("licence") or c2pa.get("licence") or ""
+    texte_prod = erreur or (T("PRESENTES", "PRESENT") if production else T("aucune", "none"))
+    return {"etat": "erreur" if erreur else "altere" if production else "present",
+            "production": production, "tdm": tdm, "licence": licence, "texte_production": texte_prod,
+            "texte": T(f"donnees de production : {texte_prod}\nfouille TDM : {droits.libelle_tdm(tdm)}\nlicence : ",
+                       f"production data: {texte_prod}\nTDM: {droits.libelle_tdm(tdm)}\nlicense: ")
+                     + (droits.libelle_licence(licence) if licence else T("aucune", "none"))}
+
+
 def verifier(fichier):
     v = {"trustmark": verifier_trustmark(fichier),
          "iptc": verifier_iptc(fichier),
@@ -357,6 +415,8 @@ def verifier(fichier):
         v["horodatage"] = horodatage.verifier(fichier)
     except Exception as e:
         v["horodatage"] = {"etat": "erreur", "texte": illisible(e.__class__.__name__)}
+    # donnees de production, TDM et licence : informations, pas des marquages IA
+    v["droits"] = verifier_droits(fichier, v["iptc"], v["c2pa"])
     return v
 
 
@@ -383,6 +443,12 @@ def detail(v):
         lignes.append(T("      horodatage C2PA : ", "      C2PA timestamp: ") + quand)
     if "horodatage" in v:
         lignes.append(T("  Jeton d'horodatage  : ", "  Timestamp token     : ") + v["horodatage"]["texte"])
+    d = v["droits"]
+    lignes.append(T("  Donnees production  : ", "  Production data     : ") + d["texte_production"]
+                  + (f" ({', '.join(d['production'][:6])})" if d["production"] else ""))
+    lignes.append(T("  Fouille (TDM)       : ", "  Data mining (TDM)   : ") + droits.libelle_tdm(d["tdm"]))
+    lignes.append(T("  Licence             : ", "  License             : ")
+                  + (droits.libelle_licence(d["licence"]) if d["licence"] else T("aucune", "none")))
     return lignes
 
 
@@ -398,7 +464,7 @@ def nom_libre(dossier, stem, suffix):
     return sortie
 
 
-def marquer(entree, dossier, source_type, identifiant, outil, auteur, tsa=None):
+def marquer(entree, dossier, source_type, identifiant, outil, auteur, tsa=None, nettoyer=False, tdm="", licence=""):
     """Pose les trois marquages sur une copie. Renvoie (sortie, couches attendues)."""
     dossier = dossier or entree.parent
     dossier.mkdir(parents=True, exist_ok=True)
@@ -410,8 +476,16 @@ def marquer(entree, dossier, source_type, identifiant, outil, auteur, tsa=None):
             attendu["trustmark"] = poser_trustmark(entree, travail, identifiant)
         else:
             shutil.copy2(entree, travail)
-        attendu["iptc"] = poser_iptc(travail, source_type, auteur)
-        attendu["c2pa"] = poser_c2pa(travail, sortie, source_type, outil, tsa)
+        if nettoyer:
+            retires, restants = nettoyage.nettoyer(travail, exiftool)
+            log(T("  Donnees de production IA : ", "  AI production data: ")
+                + (T("retirees (", "removed (") + ", ".join(retires[:8]) + ")" if retires
+                   else T("aucune trouvee", "none found") if not restants
+                   else T("impossible a retirer dans ce format", "cannot be removed in this format")))
+        attendu["iptc"] = poser_iptc(travail, source_type, auteur, tdm, licence)
+        attendu["c2pa"] = poser_c2pa(travail, sortie, source_type, outil, tsa,
+                                     droits.assertions_c2pa(tdm, licence, auteur))
+    attendu.update(nettoyer=nettoyer, tdm=tdm, licence=licence)
     return sortie, attendu
 
 
@@ -429,12 +503,19 @@ def controler(v, attendu, identifiant, source_type):
             problemes.append(T("signature C2PA invalide", "invalid C2PA signature"))
     else:
         problemes.append(T("signature C2PA absente", "C2PA signature missing"))
+    d = v["droits"]
+    if attendu["nettoyer"] and d["etat"] != "present":
+        problemes.append(T("donnees de production IA encore presentes", "AI production data still present"))
+    if attendu["tdm"] and d["tdm"] != attendu["tdm"]:
+        problemes.append(T("choix TDM non relu", "TDM choice not read back"))
+    if attendu["licence"] and d["licence"] != droits.LICENCES[attendu["licence"]][1]:
+        problemes.append(T("licence non relue", "license not read back"))
     return problemes
 
 
 def resume(v):
     r = {k: {"etat": v[k]["etat"], "texte": v[k]["texte"]}
-         for k in ("trustmark", "iptc", "c2pa", "horodatage") if k in v}
+         for k in ("trustmark", "iptc", "c2pa", "horodatage", "droits") if k in v}
     if v["c2pa"].get("validite") == "Invalid":
         r["c2pa"]["etat"] = "altere"  # affichage seulement : le fichier reste "deja marque"
     return r
@@ -467,7 +548,13 @@ def traiter(chemin, a, source_type, identifiant, dossier):
 
     log(T("  [2] Aucun marquage trouve : marquage", "  [2] No mark found: marking"))
     tsa = horodatage.services(a.tsa) if a.horodater else None
-    sortie, attendu = marquer(chemin, dossier, source_type, identifiant, a.outil, a.auteur, tsa)
+    sortie, attendu = marquer(chemin, dossier, source_type, identifiant, a.outil, a.auteur, tsa,
+                              a.nettoyer, a.tdm, a.licence)
+    if a.nettoyer and re.search(r"seed[ _-]?\d{3,}|\d{6,}.*[A-Za-z]+[ _][A-Za-z]+[ _][A-Za-z]+[ _][A-Za-z]+", chemin.stem, re.IGNORECASE):
+        log(T("  [attention] Le NOM du fichier semble contenir un prompt ou une seed : renommez l'original avant\n"
+              "      de le marquer si vous ne voulez pas les diffuser.",
+              "  [warning] The file NAME seems to contain a prompt or a seed: rename the original before\n"
+              "      marking it if you do not want to share them."))
     if tsa:
         # jeton RFC 3161 sur le fichier FINAL (apres C2PA) : rien ne doit plus le modifier
         horodatage.horodater(sortie, tsa)
@@ -524,6 +611,9 @@ def main():
     p.add_argument("--verifier-seulement", action="store_true")
     p.add_argument("--horodater", action="store_true")
     p.add_argument("--tsa", default="")
+    p.add_argument("--nettoyer", action="store_true")
+    p.add_argument("--tdm", default="", choices=["", *droits.TDM])
+    p.add_argument("--licence", default="", choices=["", *droits.LICENCES])
     a = p.parse_args()
 
     for outil in ("exiftool", "c2patool"):
@@ -546,6 +636,13 @@ def main():
               f"Mode: check then mark | type: {genre} | identifier: {identifiant}"))
         log(T("Horodatage : ", "Timestamping: ")
             + (T("oui (Internet requis)", "yes (Internet required)") if a.horodater else T("non", "no")))
+        log(T("Donnees de production IA : ", "AI production data: ")
+            + (T("retirees", "removed") if a.nettoyer else T("conservees", "kept"))
+            + T(" | fouille TDM : ", " | TDM: ") + droits.libelle_tdm(a.tdm)
+            + T(" | licence : ", " | license: ")
+            + (droits.LICENCES[a.licence][0] if a.licence else T("aucune", "none")))
+        for ligne in droits.avertissements(a.tdm, a.licence, a.auteur):
+            log(ligne)
 
     compte = {}
     for f in a.fichiers:
