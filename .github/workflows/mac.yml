@@ -18,14 +18,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: "Kit été"   # espace et accent volontaires / space and accent on purpose
       - name: Preparation
-        run: ./PREPARER_MAC.command ${{ matrix.mode }}
+        run: bash .github/annoter.sh ./PREPARER_MAC.command ${{ matrix.mode }}
         working-directory: "Kit été"
       - name: Essais
-        run: ./python_mac/bin/python3.12 .github/essai_mac.py ${{ matrix.mode }}
+        run: bash .github/annoter.sh ./python_mac/bin/python3.12 .github/essai_mac.py ${{ matrix.mode }}
         working-directory: "Kit été"
       - name: Application
         run: |
@@ -35,7 +35,7 @@ jobs:
           cat outils_mac/journal_fenetre.txt
           pgrep -fl app/fenetre.py
         working-directory: "Kit été"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: captures-${{ matrix.os }}${{ matrix.mode }}
